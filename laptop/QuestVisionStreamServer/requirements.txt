@@ -1,0 +1,16 @@
+aiortc
+websockets
+opencv-python
+numpy
+inference-sdk
+mediapipe
+ultralytics
+accelerate
+
+# florence
+torch
+torchvision
+torchaudio
+einops
+timm
+transformers
