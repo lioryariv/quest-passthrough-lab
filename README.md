@@ -19,3 +19,4 @@ Local-first Quest 3 passthrough camera prototype for streaming frames to a MacBo
 
 - Primary workspace root: `/Users/tyleryu/Repos`
 - Wiki tracker: `/Users/tyleryu/Repos/knowledge-base/projects/meta-quest-passthrough/quest-passthrough-project.md`
+- Beginner setup guide: `docs/beginner-step-by-step.md`
