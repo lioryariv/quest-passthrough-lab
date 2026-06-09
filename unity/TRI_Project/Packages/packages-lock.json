@@ -19,6 +19,12 @@
       "dependencies": {},
       "url": "https://packages.unity.com"
     },
+    "com.questvisionstream": {
+      "version": "file:com.questvisionstream",
+      "depth": 0,
+      "source": "embedded",
+      "dependencies": {}
+    },
     "com.unity.ai.inference": {
       "version": "2.6.1",
       "depth": 1,
