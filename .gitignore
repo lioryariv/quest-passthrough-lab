@@ -24,3 +24,6 @@ __pycache__/
 # Local external references
 external/Unity-PassthroughCameraApiSamples/
 external/Unity-QuestVisionStream/
+
+# Local archives
+backups/
