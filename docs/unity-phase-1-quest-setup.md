@@ -1,5 +1,11 @@
 # Unity Phase 1: Quest setup
 
+This document is historical setup context for the original Quest deployment bring-up.
+
+If you want the current working TRI + QuestVisionStream flow, use:
+
+- `docs/tri-questvisionstream-runbook.md`
+
 This guide gets the current Unity project from template state to "builds and launches on the paired Quest."
 
 ## Current project facts

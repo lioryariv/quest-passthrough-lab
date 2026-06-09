@@ -56,12 +56,74 @@ This repo uses the `Unity-QuestVisionStream` project as an integration source, n
 - The fork's full sample-project structure outside the useful assets listed above
   - We copied the reusable runtime/assets, not the entire project shell.
 
-## Next recommended use
+## Runtime fixes that turned out to matter
+
+These were not cosmetic. They were required to make the TRI integration actually run.
+
+### 1. Passthrough manager prefab script reference
+
+`PCAVideoStreamer` was initially stuck forever on:
+
+- `Start: waiting for passthrough camera`
+
+Root cause:
+
+- `Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Prefabs/WebCamTextureManagerPrefab.prefab`
+  had a broken `WebCamTextureManager` script reference
+
+Effect:
+
+- passthrough camera manager never initialized
+- QuestVisionStream never reached signaling / frame send
+
+### 2. Missing Android runtime plugin jar in TRI
+
+After the passthrough manager started working, TRI hit:
+
+- `QuestVisionStreamBridge: plugin unavailable, cannot call updateFrameDataYUV`
+
+Root cause:
+
+- TRI was missing:
+  - `Assets/Plugins/Android/QuestVisionStreamPlugin.androidlib/libs/questvisionstream-plugin.jar`
+
+Effect:
+
+- Unity C# side ran
+- frames started processing
+- Android bridge class `com.questvisionstream.QuestVisionStreamManager` was absent at runtime
+
+### 3. Duplicate Android runtime bundle packaging
+
+At one point TRI was packaging both:
+
+- the synced source Android library under `Assets/Plugins/Android/QuestVisionStreamPlugin.androidlib`
+- and the package-side prebuilt Android runtime under `Packages/com.questvisionstream/Runtime/Plugins/Android`
+
+Effect:
+
+- duplicate classes in Gradle
+- duplicate `okhttp` / QuestVisionStream classes
+
+Resolution:
+
+- keep the synced source Android plugin in `Assets/Plugins/Android`
+- remove the duplicate package-side Android runtime bundle from TRI
+
+## Current recommended use
 
 1. Open `unity/TRI_Project` in Unity.
-2. Let Package Manager import/resolve the new packages.
-3. Fix any Project Setup Tool issues for Quest/OpenXR.
-4. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
-5. Wire the signaling server URL to the laptop server.
-6. Test Quest -> laptop streaming first.
-7. Then validate detections/results flowing back to the headset.
+2. Let Unity finish importing.
+3. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
+4. Update the signaling URL to the current live `wss://...` tunnel.
+5. Start the laptop server.
+6. `Build And Run`.
+7. Validate:
+   - Quest passthrough manager initializes
+   - Android bridge initializes
+   - laptop server receives traffic
+   - results flow back to Unity
+
+For the current operator flow, use:
+
+- `docs/tri-questvisionstream-runbook.md`

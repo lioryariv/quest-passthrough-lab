@@ -1,22 +1,43 @@
 # Quest Passthrough Lab
 
-Local-first Quest 3 passthrough camera prototype for streaming frames to a MacBook, processing them, and validating a return/display path.
+Working Quest 3 passthrough-camera -> laptop inference prototype.
+
+The current validated path is:
+
+1. Quest passthrough camera frames in `unity/TRI_Project`
+2. QuestVisionStream Android/WebRTC bridge on-device
+3. laptop-side Python server in `laptop/QuestVisionStreamServer`
+4. secure `wss://` signaling via ngrok or another TLS tunnel
+5. detection / result data returned back into Unity on the headset
 
 ## Workspace
 
-- `unity/` -> headset app and Unity project
-- `laptop/` -> laptop-side receiver / processing code
-- `docs/` -> setup notes, architecture notes, experiment logs
+- `unity/` -> headset Unity project (`TRI_Project`)
+- `laptop/` -> laptop-side QuestVisionStream server copy
+- `docs/` -> setup notes and current runbooks
+- `external/` -> validated upstream/fork references used during bring-up
 
-## First milestone
+## Current status
 
-1. Read passthrough frames on the headset.
-2. Send frames to the laptop.
-3. Apply a simple deterministic transform.
-4. Show the result back in a debug view or overlay.
+- `external/Unity-QuestVisionStream` was fixed and validated first
+- the working QuestVisionStream integration was then synced into `unity/TRI_Project`
+- TRI now works end-to-end after fixing:
+  - Android build/export issues
+  - broken `WebCamTextureManagerPrefab` script reference
+  - missing runtime Android plugin jar in TRI
+
+## Start here
+
+- Current operator runbook:
+  - `docs/tri-questvisionstream-runbook.md`
+- Integration / architecture notes:
+  - `docs/questvisionstream-integration.md`
+- Historical Quest setup doc:
+  - `docs/unity-phase-1-quest-setup.md`
 
 ## Notes
 
 - Primary workspace root: `/Users/tyleryu/Repos`
 - Wiki tracker: `/Users/tyleryu/Repos/knowledge-base/projects/meta-quest-passthrough/quest-passthrough-project.md`
-- Beginner setup guide: `docs/beginner-step-by-step.md`
+- Main repo pushed state: `3bb18c0`
+- External working QuestVisionStream commit: `0666369`
