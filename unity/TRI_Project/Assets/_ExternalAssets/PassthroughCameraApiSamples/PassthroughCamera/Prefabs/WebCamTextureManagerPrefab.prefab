@@ -60,5 +60,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f5e9631f3cd04da0acc02bc5b51f5d4, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  PermissionRequestsOnStartup:
-  - com.oculus.permission.USE_SCENE
+  PermissionRequestsOnStartup: []

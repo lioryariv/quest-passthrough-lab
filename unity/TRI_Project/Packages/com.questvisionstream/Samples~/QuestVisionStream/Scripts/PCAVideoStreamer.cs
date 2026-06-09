@@ -11,7 +11,8 @@ namespace QuestVisionStream
     public class PCAVideoStreamer : MonoBehaviour
     {
         [Header("WebRTC Config")]
-        [SerializeField] private string signalingServerUrl = "ws://192.168.178.36:3000";
+        [Tooltip("Must use a secure WebSocket URL (wss://...) for Quest/Android WebRTC signaling.")]
+        [SerializeField] private string signalingServerUrl = "wss://your-signaling-server.example.com";
         [SerializeField] private string[] iceServers = {
             "stun:stun.l.google.com:19302",
             "stun:stun1.l.google.com:19302"
@@ -95,6 +96,11 @@ namespace QuestVisionStream
 
         private void ConfigureSignalingAndTargets(int streamWidth, int streamHeight)
         {
+            if (!signalingServerUrl.StartsWith("wss://", StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.LogWarning($"QuestVisionStream signaling URL should use wss://. Current value: {signalingServerUrl}");
+            }
+
             QuestVisionStreamBridge.SetIceServers(iceServers);
             if (enableTurnServer && !string.IsNullOrEmpty(turnServerUrl))
             {

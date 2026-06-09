@@ -11,13 +11,15 @@ namespace QuestVisionStream
         {
             try
             {
+                Debug.Log("QuestVisionStreamBridge: acquiring Unity activity");
                 using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+                Debug.Log($"QuestVisionStreamBridge: activity acquired = {activity != null}");
                 Plugin = new AndroidJavaObject(
                     "com.questvisionstream.QuestVisionStreamManager",
                     activity
                 );
-                Debug.Log("QuestVisionStreamBridge initialized");
+                Debug.Log($"QuestVisionStreamBridge initialized: plugin created = {Plugin != null}");
             }
             catch (Exception e)
             {
@@ -27,27 +29,27 @@ namespace QuestVisionStream
 
         public static void ConnectToSignalingServer(string url)
         {
-            Plugin?.Call("connectToSignalingServer", url);
+            CallPlugin("connectToSignalingServer", url);
         }
 
         public static void SetExternalTexture(IntPtr texPtr, int width, int height)
         {
-            Plugin?.Call("setExternalTexture", (long)texPtr, width, height);
+            CallPlugin("setExternalTexture", (long)texPtr, width, height);
         }
 
         public static void SetTargetFps(int fps)
         {
-            Plugin?.Call("setTargetFps", fps);
+            CallPlugin("setTargetFps", fps);
         }
 
         public static void SetDesiredResolution(int width, int height)
         {
-            Plugin?.Call("setDesiredResolution", width, height);
+            CallPlugin("setDesiredResolution", width, height);
         }
 
         public static void CreateOffer()
         {
-            Plugin?.Call("createOffer");
+            CallPlugin("createOffer");
         }
 
         public static void SetIceServers(string[] iceServers)
@@ -57,42 +59,61 @@ namespace QuestVisionStream
             {
                 javaList.Call<bool>("add", s);
             }
-            Plugin?.Call("setIceServers", javaList);
+            CallPlugin("setIceServers", javaList);
         }
 
         public static void UpdateFrameData(byte[] pixelData, int width, int height)
         {
-            Plugin?.Call("updateFrameData", pixelData, width, height);
+            CallPlugin("updateFrameData", pixelData, width, height);
         }
         
         public static void UpdateFrameDataYuv(byte[] yData, byte[] uData, byte[] vData, int width, int height)
         {
-            Plugin?.Call("updateFrameDataYUV", yData, uData, vData, width, height);
+            CallPlugin("updateFrameDataYUV", yData, uData, vData, width, height);
         }
 
         public static void SetUnityMessageTarget(string gameObjectName, string methodName)
         {
-            Plugin?.Call("setUnityMessageTarget", gameObjectName, methodName);
+            CallPlugin("setUnityMessageTarget", gameObjectName, methodName);
         }
 
         public static void SendDataChannelMessage(string message)
         {
-            Plugin?.Call("sendDataChannelMessage", message);
+            CallPlugin("sendDataChannelMessage", message);
         }
 
         public static void CreateCustomDataChannel(string name)
         {
-            Plugin?.Call("createCustomDataChannel", name);
+            CallPlugin("createCustomDataChannel", name);
         }
 
         public static void SendDataChannelMessageOn(string channel, string message)
         {
-            Plugin?.Call("sendDataChannelMessageOn", channel, message);
+            CallPlugin("sendDataChannelMessageOn", channel, message);
         }
 
         public static void AddTurnServer(string turnServerUrl, string turnUsername, string turnCredential)
         {
-            Plugin?.Call("addTurnServer", turnServerUrl, turnUsername, turnCredential);
+            CallPlugin("addTurnServer", turnServerUrl, turnUsername, turnCredential);
+        }
+
+        private static void CallPlugin(string methodName, params object[] args)
+        {
+            if (Plugin == null)
+            {
+                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}");
+                return;
+            }
+
+            try
+            {
+                Debug.Log($"QuestVisionStreamBridge: calling {methodName}");
+                Plugin.Call(methodName, args);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"QuestVisionStreamBridge: {methodName} failed: {e}");
+            }
         }
     }   
 }
