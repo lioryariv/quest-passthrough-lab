@@ -9,6 +9,7 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 - QuestVisionStream frame send path runs
 - laptop-side QuestVisionStream server can receive/process frames
 - result data can flow back into Unity
+- returned JPEG video frames can be displayed in Unity when the server is run in `--return-mode frames` or `--return-mode both`
 
 ## Repo locations
 
@@ -41,7 +42,7 @@ Equivalent local repo copy:
 
 ```bash
 cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
-python3 server.py --detector yolo
+python3 server.py --processor yolo --return-mode both
 ```
 
 Expected behavior:
@@ -156,6 +157,7 @@ lsof -nP -iTCP:3000 -sTCP:LISTEN
 - ngrok URLs expire and must be refreshed in-scene before rebuild
 - app package / company naming is still template-default and should be cleaned up
 - the external repo contains the most battle-tested launcher/setup scripts from bring-up
+- returned video uses compressed JPEG frames over the existing data channel for now, so keep the first frame-return resolution modest if you see lag
 
 ## Source of truth
 

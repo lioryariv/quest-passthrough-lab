@@ -27,3 +27,6 @@ external/Unity-QuestVisionStream/
 
 # Local archives
 backups/
+
+# Local demo captures
+videos/

@@ -1,6 +1,6 @@
 # Quest Passthrough Lab
 
-Working Quest 3 passthrough-camera -> laptop inference prototype.
+Working Quest 3 passthrough-camera -> laptop processing prototype.
 
 The current validated path is:
 
@@ -8,7 +8,7 @@ The current validated path is:
 2. QuestVisionStream Android/WebRTC bridge on-device
 3. laptop-side Python server in `laptop/QuestVisionStreamServer`
 4. secure `wss://` signaling via ngrok or another TLS tunnel
-5. detection / result data returned back into Unity on the headset
+5. detections and/or returned JPEG frames sent back to Unity on the headset
 
 ## Workspace
 
@@ -34,6 +34,8 @@ The current validated path is:
   - `docs/questvisionstream-integration.md`
 - Historical Quest setup doc:
   - `docs/unity-phase-1-quest-setup.md`
+- Frame-return upgrade notes:
+  - `docs/beginner-step-by-step.md`
 
 ## Notes
 

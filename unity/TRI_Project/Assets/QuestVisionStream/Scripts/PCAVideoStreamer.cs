@@ -133,8 +133,8 @@ namespace QuestVisionStream
             if (eventsProxy == null) eventsProxy = FindFirstObjectByType<QuestVisionStreamEvents>();
             if (eventsProxy != null)
             {
-                SetStatus($"Unity message target: {eventsProxy.gameObject.name}.OnDetections");
-                QuestVisionStreamBridge.SetUnityMessageTarget(eventsProxy.gameObject.name, "OnDetections");
+                SetStatus($"Unity message target: {eventsProxy.gameObject.name}.OnServerMessage");
+                QuestVisionStreamBridge.SetUnityMessageTarget(eventsProxy.gameObject.name, "OnServerMessage");
             }
             else
             {
