@@ -31,26 +31,34 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 
 The server must be running before the headset app tries to connect.
 
-Validated launcher during bring-up:
+Validated launcher during bring-up (only if the `external/` reference is present in your checkout):
 
 ```bash
-cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/external/Unity-QuestVisionStream
+# from the repo root
+cd external/Unity-QuestVisionStream
 ./QuestVisionStreamServer/run_server.sh --detector yolo
 ```
 
-Equivalent local repo copy:
+Equivalent local repo copy (this is the supported path):
 
 ```bash
-cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
+# from the repo root, with the conda env active:
+#   conda activate quest-passthrough-lab
+cd laptop/QuestVisionStreamServer
 python3 server.py --processor yolo --return-mode both
 ```
 
 Expected behavior:
 
-- server listens on port `3000`
+- server listens on port `3000` (set by `PORT` in `laptop/QuestVisionStreamServer/config.py`)
 - WebSocket/WebRTC signaling is served from that port
 
-Quick check:
+If port `3000` is already taken on your machine (e.g. by a VS Code helper / another
+dev server), the server fails to bind. Change `PORT` in `config.py` to a free port and
+point `ngrok` at the same port (`ngrok http <PORT>`). The Quest only ever sees the
+public `wss://` host, so the internal port is transparent to the headset.
+
+Quick check (substitute your `PORT`):
 
 ```bash
 lsof -nP -iTCP:3000 -sTCP:LISTEN
@@ -125,8 +133,6 @@ If this goes missing, TRI will build but the bridge will fail at runtime.
 
 ### 4. Build fails with confusing Unity/Meta manifest errors
 
-Some earlier failures were false positives from Meta package-cache editor scripts even though the APK was already produced.
-
 The actionable place to inspect is:
 
 - `~/Library/Logs/Unity/Editor.log`
@@ -135,7 +141,57 @@ Look for the newest:
 
 - `CommandInvokationFailure`
 - `stderr[ ... ]`
+- `Error building Player: N errors`
 - or explicit runtime/build script errors
+
+A confirmed concrete cause is the next item.
+
+### 5. Build fails with `Could not find manifest/application tag in android manifest`
+
+`Build And Run` reports `Error building Player: N errors` and the log shows
+`Could not find manifest/application tag in android manifest` from Meta's
+`UpdateManifestWithCodeSample`. The APK may even be produced, but the build is marked
+failed so it never installs to the headset.
+
+Cause and fix are documented in `docs/questvisionstream-integration.md` (runtime fix #4):
+every `AndroidManifest.xml` in the Gradle tree must have an `<application>` tag. The
+QuestVisionStream `*.androidlib` source manifest needs an empty `<application />`. If the
+error persists, delete `unity/TRI_Project/Library/Bee/Android` and rebuild clean.
+
+Workaround to unblock without fixing the editor-side gate: the APK at
+`unity/TRI_Project/tri_quest.apk` is complete, so you can install it directly:
+
+```bash
+adb install -r -g unity/TRI_Project/tri_quest.apk
+adb shell monkey -p com.UnityTechnologies.com.unity.template.urpblank -c android.intent.category.LAUNCHER 1
+```
+
+### 6. App runs on headset but nothing streams (no server connection)
+
+Symptoms: passthrough YUV is captured on-device (logcat shows
+`QuestVisionStreamBridge: calling updateFrameDataYUV` / `Received YUV data`), but the
+laptop server never gets a connection and no detections come back.
+
+Most common cause: the Quest has Wi-Fi but **no real internet** — typically a captive
+portal that the headset has not passed. Check from the laptop:
+
+```bash
+adb shell dumpsys connectivity | grep -oE 'SSID="[^"]*"|VALIDATED|CAPTIVE_PORTAL'
+adb shell ping -c 3 8.8.8.8
+adb shell ping -c 3 <your-ngrok-host>.ngrok-free.dev
+```
+
+If the network shows `CAPTIVE_PORTAL` (not `VALIDATED`) or pings get 100% loss, the
+headset cannot reach the `wss://` tunnel. Fix by signing the Quest in to the network
+(Settings > Wi-Fi > network > Sign in) or, fastest, put the Quest on a phone hotspot
+(no captive portal, no client isolation, clean UDP for WebRTC). No rebuild is needed
+afterward — just relaunch the app.
+
+Confirmed-working end-to-end logcat looks like:
+
+- `QuestVisionStreamEvents: returned frame received (480x480)`
+- `QuestVisionStreamEvents: detections payload received (N detections)`
+- `PCAVideoStreamer status: Streaming frames: NNNN | Last event: Detections received (N)`
 
 ## Useful debug commands
 

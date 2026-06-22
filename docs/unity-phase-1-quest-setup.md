@@ -35,8 +35,8 @@ Success for this phase is only:
 ## Step 1: Open the project
 
 1. Open Unity Hub.
-2. Open the folder:
-   - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project`
+2. Open the folder (relative to the repo root):
+   - `unity/TRI_Project`
 3. Use editor version `6000.4.10f1`.
 
 ## Step 2: Use the Meta Quest build profile
@@ -88,7 +88,7 @@ Expected result:
    - change `Company Name` from `DefaultCompany`
    - change `Product Name` from `TRI_Project` if you want
    - change the package name to something you own, for example:
-     - `com.tyleryu.questpassthroughlab`
+     - `com.<yourname>.questpassthroughlab`
 3. Keep the version simple for now:
    - version `0.1.0`
    - bundle version code `1`

@@ -39,7 +39,10 @@ The current validated path is:
 
 ## Notes
 
-- Primary workspace root: `/Users/tyleryu/Repos`
-- Wiki tracker: `/Users/tyleryu/Repos/knowledge-base/projects/meta-quest-passthrough/quest-passthrough-project.md`
+- All paths in this repo's docs are relative to the repo root. Run commands from
+  the directory where you cloned this repo.
+- A wiki tracker was historically kept outside this repo on the original
+  operator's machine (`<knowledge-base>/projects/meta-quest-passthrough/quest-passthrough-project.md`);
+  it is not part of this checkout.
 - Main repo pushed state: `3bb18c0`
 - External working QuestVisionStream commit: `0666369`
