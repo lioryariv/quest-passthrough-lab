@@ -110,6 +110,39 @@ Resolution:
 - keep the synced source Android plugin in `Assets/Plugins/Android`
 - remove the duplicate package-side Android runtime bundle from TRI
 
+### 4. Android library manifest missing `<application>` tag
+
+`Build And Run` failed with:
+
+- `Error building Player: N errors`
+- root log line: `Could not find manifest/application tag in android manifest.`
+- thrown from `Meta.XR.Samples.Editor.UpdateManifestWithCodeSample` (`com.meta.xr.sdk.core`)
+
+Root cause:
+
+- `Assets/Plugins/Android/QuestVisionStreamPlugin.androidlib/src/main/AndroidManifest.xml`
+  was an empty self-closed `<manifest/>` with no `<application>` element.
+
+Meta's `UpdateManifestWithCodeSample.OnPostGenerateGradleAndroidProject` recursively
+scans every `AndroidManifest.xml` in the generated Gradle tree and logs an error for
+any manifest lacking an `<application>` tag. A logged error makes `Build And Run`
+abort *after* the APK is produced but *before* it installs to the headset.
+
+Fix:
+
+- give the library manifest an empty `<application />` (harmless; merges away at runtime):
+
+  ```xml
+  <?xml version="1.0" encoding="utf-8"?>
+  <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+      <application />
+  </manifest>
+  ```
+
+If the error count does not drop to zero after this, stale intermediate manifests from
+earlier broken builds may still be in the tree — do a clean build (delete
+`unity/TRI_Project/Library/Bee/Android`) so only the corrected source manifests are scanned.
+
 ## Current recommended use
 
 1. Open `unity/TRI_Project` in Unity.
