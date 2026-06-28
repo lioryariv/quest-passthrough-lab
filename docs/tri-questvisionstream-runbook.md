@@ -25,6 +25,8 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 - Unity `6000.4.10f1`
 - Quest connected and visible in `adb devices`
 - Python environment with QuestVisionStream server dependencies
+- Recommended laptop Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
+- Recommended Python version: `3.10.x`
 - ngrok or another public TLS tunnel that gives a `wss://...` URL
 
 ## Run the laptop side
@@ -48,10 +50,48 @@ cd laptop/QuestVisionStreamServer
 python3 server.py --processor yolo --return-mode both
 ```
 
+Useful first-pass test variants:
+
+```bash
+python3 server.py --processor identity --return-mode frames
+python3 server.py --processor edge --return-mode frames
+python3 server.py --processor yolo --return-mode both
+```
+
 Expected behavior:
 
 - server listens on port `3000` (set by `PORT` in `laptop/QuestVisionStreamServer/config.py`)
 - WebSocket/WebRTC signaling is served from that port
+- YOLO-drawn boxes are burned into the returned video frame
+- `--return-mode frames` returns only video frames, not separate detections JSON
+- `--return-mode both` returns video frames plus detections JSON
+- `--return-mode labels` returns detections JSON without returned video frames
+
+Important Unity-side detail:
+
+- `QuestVisionStreamEvents.OnServerMessage` displays returned frames when `DisplayMode.ReturnedFrames` is selected
+- it does not draw bounding boxes from detections JSON
+- if you want boxes visible on the headset, they must already be present in the returned frame
+- the returned-frame canvas now also shows simple in-headset stats:
+  - processor name
+  - returned frame size
+  - server-side processing time
+  - receive FPS
+  - frame age since last update
+- quick mode switch keys are available for debugging with a connected keyboard:
+  - `1` = passthrough preview
+  - `2` = returned frames
+  - `3` = metadata only
+- the sample scene now includes `ReturnedFrameCalibrationManager`
+  - it places colored sample markers onto the returned frame
+  - it casts those same sample points into world space with `PassthroughCameraUtils`
+  - when scene raycast is available, it places markers on real surfaces
+  - otherwise it falls back to a fixed depth in front of the user
+- calibration controls:
+  - `A` or `F` = freeze current calibration sample set and write a snapshot log
+  - `B` or `L` = write a snapshot log without freezing
+- calibration logs are written on-device under:
+  - `Application.persistentDataPath/CalibrationLogs/`
 
 If port `3000` is already taken on your machine (e.g. by a VS Code helper / another
 dev server), the server fails to bind. Change `PORT` in `config.py` to a free port and
@@ -90,6 +130,12 @@ Relevant files:
 - `unity/TRI_Project/Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 
 If ngrok changes, rebuild after updating the URL.
+
+The value stored in the prefab should be the secure public host, for example:
+
+```text
+wss://70e1-50-147-174-194.ngrok-free.app
+```
 
 ## Build and run
 

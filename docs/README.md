@@ -12,6 +12,9 @@ source of truth.
 Current working runbook:
 - `docs/tri-questvisionstream-runbook.md`
 
+Native-view replacement design note:
+- `docs/native-passthrough-replacement-plan.md`
+
 Integration details:
 - `docs/questvisionstream-integration.md`
 

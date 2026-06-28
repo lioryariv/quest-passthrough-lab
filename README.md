@@ -2,6 +2,32 @@
 
 Working Quest 3 passthrough-camera -> laptop processing prototype.
 
+## Start from zero
+
+If someone is brand new, teach it in this order:
+
+1. Install the Meta Horizon app on their phone.
+2. Turn on Developer Mode for the Quest in that app.
+3. Install Unity Hub on the Mac.
+4. Install Unity `6000.4.10f1` with Android Build Support, Android SDK/NDK, and OpenJDK.
+5. Install Meta Quest Developer Hub on the Mac if available.
+6. Plug the headset into the Mac with USB-C and accept the USB debugging prompt in-headset.
+7. Open `unity/TRI_Project` in Unity and wait for imports to finish.
+8. Switch to the `Meta Quest` build profile.
+9. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
+10. Start the laptop server in `laptop/QuestVisionStreamServer`.
+11. Start ngrok and copy the `https://...` forwarding URL as `wss://...` into Unity.
+12. Use `Build And Run` to install the app onto the Quest.
+13. First smoke test: `python server.py --processor identity --return-mode frames`.
+14. Then try `edge`, then `yolo --return-mode both`.
+
+If the person gets stuck, the usual failure points are:
+
+- headset not authorized in `adb devices`
+- wrong or stale `wss://` URL
+- laptop server not running before the headset app connects
+- Unity still waiting for passthrough camera permission or initialization
+
 The current validated path is:
 
 1. Quest passthrough camera frames in `unity/TRI_Project`
@@ -9,6 +35,23 @@ The current validated path is:
 3. laptop-side Python server in `laptop/QuestVisionStreamServer`
 4. secure `wss://` signaling via ngrok or another TLS tunnel
 5. detections and/or returned JPEG frames sent back to Unity on the headset
+
+Current working server configuration:
+
+- Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
+- Python version: `3.10.x`
+- Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames`
+- Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both`
+- Unity receives returned video frames through `QuestVisionStreamEvents.OnServerMessage`
+- Bounding boxes only appear in the returned video when the server is running YOLO or another detector that draws onto the frame
+- `--return-mode frames` suppresses the separate detections JSON payload
+- `--return-mode both` sends both the returned frame and the detections JSON payload
+
+If you only see passthrough video in Unity, verify:
+
+- the `PCAVideoStreamer` signaling URL is the current `wss://...` ngrok host
+- the headset scene is using `DisplayMode.ReturnedFrames`
+- the server is running from the `questvisionstream` conda env, not the system `python3`
 
 ## Workspace
 
@@ -30,6 +73,8 @@ The current validated path is:
 
 - Current operator runbook:
   - `docs/tri-questvisionstream-runbook.md`
+- Native-view replacement design note:
+  - `docs/native-passthrough-replacement-plan.md`
 - Integration / architecture notes:
   - `docs/questvisionstream-integration.md`
 - Historical Quest setup doc:
