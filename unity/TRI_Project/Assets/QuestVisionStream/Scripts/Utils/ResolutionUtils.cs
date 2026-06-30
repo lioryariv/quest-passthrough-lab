@@ -4,7 +4,7 @@ namespace QuestVisionStream.Utils
 {
     public static class ResolutionUtils
     {
-        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 640, int maxHeight = 480)
+        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 960, int maxHeight = 720)
         {
             var width = Mathf.Min(maxWidth, sourceWidth);
             var height = Mathf.Min(maxHeight, sourceHeight);
@@ -22,5 +22,3 @@ namespace QuestVisionStream.Utils
         }
     }
 }
-
-

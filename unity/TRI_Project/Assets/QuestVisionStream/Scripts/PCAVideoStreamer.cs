@@ -34,7 +34,7 @@ namespace QuestVisionStream
         [SerializeField] private bool useGPUCompute = true;
         [SerializeField] private bool usePixelDataMethod = true;
         [Range(1,30)][SerializeField] private int targetFps = 30;
-        [Range(2,4)][SerializeField] private int sendEveryNFrame = 2;
+        [Range(1,4)][SerializeField] private int sendEveryNFrame = 1;
         [SerializeField] private ComputeShader rgbToYuvShader;
         [SerializeField] private bool showDebugOverlay = true;
 
@@ -168,7 +168,7 @@ namespace QuestVisionStream
             
             if (usePixelDataMethod)
             {
-                var divisor = Mathf.Clamp(sendEveryNFrame, 2, 4);
+                var divisor = Mathf.Clamp(sendEveryNFrame, 1, 4);
                 if (_frameCount % divisor == 0)
                 {
                     if (useGPUCompute && rgbToYuvShader)

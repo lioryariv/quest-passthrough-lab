@@ -11,10 +11,14 @@ namespace QuestVisionStream
         {
             PassthroughPreview,
             ReturnedFrames,
-            MetadataOnly
+            MetadataOnly,
+            WorldAwareReturnedFrames
         }
 
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
+        public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
+        public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
+        public DisplayMode CurrentDisplayMode => displayMode;
 
         public UnityEvent onConnectionStarted;
         public UnityEvent onConnectionClosed;
@@ -24,9 +28,21 @@ namespace QuestVisionStream
         [SerializeField] private DisplayMode displayMode = DisplayMode.ReturnedFrames;
         [SerializeField] private RawImage returnedFrameRawImage;
         [SerializeField] private bool autoCreateReturnedFrameCanvas = true;
+        [SerializeField] private bool showStatsOverlay = true;
+        [SerializeField] private bool allowKeyboardModeSwitching = true;
+        [SerializeField] private float returnedFrameDistanceMeters = 1.4f;
+        [SerializeField] private float returnedFrameWidthMeters = 1.2f;
+        [SerializeField] private float returnedFrameVerticalOffsetMeters = 0f;
+        [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
 
         private Texture2D _returnedFrameTexture;
         private Canvas _createdCanvas;
+        private Text _statsText;
+        private ServerMessage _lastVideoFrameMessage;
+        private float _lastVideoFrameReceivedAt;
+        private float _previousVideoFrameReceivedAt;
+        private float _videoFramesPerSecond;
+        private int _videoFramesSeen;
 
         public void OnPeerConnectionStarted(string _)
         {
@@ -57,6 +73,73 @@ namespace QuestVisionStream
         public void OnServerMessage(string json)
         {
             HandleServerMessage(json);
+        }
+
+        private void Start()
+        {
+            ApplyDisplayModeState();
+        }
+
+        private void Update()
+        {
+            if (allowKeyboardModeSwitching)
+            {
+                if (IsKeyPressed(KeyCode.Alpha1))
+                {
+                    SetDisplayMode(DisplayMode.PassthroughPreview);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha2))
+                {
+                    SetDisplayMode(DisplayMode.ReturnedFrames);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha3))
+                {
+                    SetDisplayMode(DisplayMode.MetadataOnly);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha4))
+                {
+                    SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
+                }
+            }
+
+            UpdateStatsText();
+        }
+
+        public void SetDisplayMode(DisplayMode mode)
+        {
+            displayMode = mode;
+            ApplyDisplayModeState();
+        }
+
+        public bool TryGetReturnedFrameInfo(out ReturnedFrameInfo info)
+        {
+            var payload = _lastVideoFrameMessage;
+            if (payload == null)
+            {
+                info = default;
+                return false;
+            }
+
+            var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
+            info = new ReturnedFrameInfo
+            {
+                Processor = payload.processor ?? string.Empty,
+                ProcessorKind = payload.processor_kind ?? string.Empty,
+                Width = payload.width,
+                Height = payload.height,
+                SourceWidth = payload.source_width,
+                SourceHeight = payload.source_height,
+                OutputWidth = payload.output_width,
+                OutputHeight = payload.output_height,
+                DetectionsCount = payload.detections_count,
+                ProcessingMs = payload.processing_ms,
+                ServerReceivedMs = payload.server_received_ms,
+                ServerSentMs = payload.server_sent_ms,
+                FrameAgeMs = frameAgeMs,
+                ReceiveFps = _videoFramesPerSecond,
+                LastEventMessage = LastEventMessage ?? string.Empty
+            };
+            return true;
         }
 
         private void HandleServerMessage(string json)
@@ -94,14 +177,23 @@ namespace QuestVisionStream
                 case "video_frame":
                     LastEventMessage = $"Video frame received ({payload.width}x{payload.height})";
                     Debug.Log($"QuestVisionStreamEvents: returned frame received ({payload.width}x{payload.height})");
-                    if (displayMode == DisplayMode.ReturnedFrames)
+                    _lastVideoFrameMessage = payload;
+                    _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
+                    _lastVideoFrameReceivedAt = Time.unscaledTime;
+                    _videoFramesSeen++;
+                    if (displayMode == DisplayMode.ReturnedFrames || displayMode == DisplayMode.WorldAwareReturnedFrames)
                     {
                         DisplayVideoFrame(payload);
+                    }
+                    else
+                    {
+                        EnsureReturnedFrameTarget();
                     }
                     break;
                 case "processor_metadata":
                     LastEventMessage = "Processor metadata received";
                     Debug.Log("QuestVisionStreamEvents: processor metadata received");
+                    _lastVideoFrameMessage = payload;
                     break;
                 case "ready":
                     LastEventMessage = "Server ready";
@@ -159,12 +251,17 @@ namespace QuestVisionStream
             }
 
             returnedFrameRawImage.texture = _returnedFrameTexture;
+            returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+            UpdateReturnedFrameLayout(payload.width, payload.height);
+            ApplyDisplayModeState();
         }
 
         private void EnsureReturnedFrameTarget()
         {
             if (returnedFrameRawImage != null)
             {
+                UpdateReturnedFrameLayout(_lastVideoFrameMessage?.width ?? 1280, _lastVideoFrameMessage?.height ?? 720);
+                EnsureStatsText();
                 return;
             }
 
@@ -184,26 +281,145 @@ namespace QuestVisionStream
             if (camera != null)
             {
                 transform.SetParent(camera.transform, false);
-                transform.localPosition = new Vector3(0f, 0f, 1.6f);
+                transform.localPosition = new Vector3(0f, returnedFrameVerticalOffsetMeters, returnedFrameDistanceMeters);
                 transform.localRotation = Quaternion.identity;
-                transform.localScale = Vector3.one * 0.0025f;
+                transform.localScale = Vector3.one * 0.001f;
             }
             else
             {
-                transform.position = new Vector3(0f, 1.2f, 2f);
+                transform.position = new Vector3(0f, 1.2f + returnedFrameVerticalOffsetMeters, returnedFrameDistanceMeters);
                 transform.rotation = Quaternion.identity;
-                transform.localScale = Vector3.one * 0.0025f;
+                transform.localScale = Vector3.one * 0.001f;
             }
 
             var imageObject = new GameObject("ReturnedFrame");
             imageObject.transform.SetParent(transform, false);
             returnedFrameRawImage = imageObject.AddComponent<RawImage>();
             var rect = returnedFrameRawImage.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            rect.sizeDelta = new Vector2(800, 600);
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+
+            EnsureStatsText();
+            UpdateReturnedFrameLayout(_lastVideoFrameMessage?.width ?? 1280, _lastVideoFrameMessage?.height ?? 720);
+            ApplyDisplayModeState();
+        }
+
+        private void EnsureStatsText()
+        {
+            if (_createdCanvas == null || _statsText != null)
+            {
+                return;
+            }
+
+            var statsObject = new GameObject("ReturnedFrameStats");
+            statsObject.transform.SetParent(_createdCanvas.transform, false);
+            _statsText = statsObject.AddComponent<Text>();
+            _statsText.alignment = TextAnchor.UpperLeft;
+            _statsText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _statsText.verticalOverflow = VerticalWrapMode.Overflow;
+            _statsText.fontSize = 42;
+            _statsText.lineSpacing = 1.1f;
+            _statsText.color = new Color(1f, 1f, 1f, 0.95f);
+            _statsText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+
+            var rect = _statsText.rectTransform;
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 1f);
+        }
+
+        private void UpdateReturnedFrameLayout(int width, int height)
+        {
+            if (_createdCanvas == null || returnedFrameRawImage == null)
+            {
+                return;
+            }
+
+            var safeWidth = Mathf.Max(2, width);
+            var safeHeight = Mathf.Max(2, height);
+            var aspect = safeWidth / (float)safeHeight;
+            var panelWidthPixels = Mathf.Max(300f, returnedFrameWidthMeters * 1000f);
+            var panelHeightPixels = panelWidthPixels / Mathf.Max(0.1f, aspect);
+            var statsHeightPixels = showStatsOverlay ? 220f : 0f;
+
+            var canvasRect = _createdCanvas.GetComponent<RectTransform>();
+            canvasRect.sizeDelta = new Vector2(panelWidthPixels, panelHeightPixels + statsHeightPixels);
+
+            var imageRect = returnedFrameRawImage.rectTransform;
+            imageRect.sizeDelta = new Vector2(panelWidthPixels, panelHeightPixels);
+            imageRect.anchoredPosition = new Vector2(0f, showStatsOverlay ? -statsHeightPixels * 0.5f : 0f);
+
+            if (_statsText != null)
+            {
+                _statsText.rectTransform.sizeDelta = new Vector2(panelWidthPixels, statsHeightPixels);
+                _statsText.rectTransform.anchoredPosition = new Vector2(0f, (panelHeightPixels + statsHeightPixels) * 0.5f);
+            }
+        }
+
+        private void ApplyDisplayModeState()
+        {
+            EnsureReturnedFrameTarget();
+
+            if (_createdCanvas != null)
+            {
+                _createdCanvas.gameObject.SetActive(displayMode != DisplayMode.WorldAwareReturnedFrames);
+            }
+
+            if (returnedFrameRawImage != null)
+            {
+                returnedFrameRawImage.enabled = displayMode == DisplayMode.ReturnedFrames;
+                returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+            }
+
+            if (_statsText != null)
+            {
+                _statsText.enabled = showStatsOverlay;
+            }
+        }
+
+        private void UpdateStatsText()
+        {
+            if (!showStatsOverlay || _statsText == null)
+            {
+                return;
+            }
+
+            if (_lastVideoFrameReceivedAt > 0f)
+            {
+                var delta = _lastVideoFrameReceivedAt - _previousVideoFrameReceivedAt;
+                if (delta > 0.0001f)
+                {
+                    _videoFramesPerSecond = 1f / delta;
+                }
+            }
+
+            var payload = _lastVideoFrameMessage;
+            var processor = string.IsNullOrWhiteSpace(payload?.processor) ? "unknown" : payload.processor;
+            var processorKind = string.IsNullOrWhiteSpace(payload?.processor_kind) ? "n/a" : payload.processor_kind;
+            var frameSize = payload == null ? "no frame yet" : $"{payload.width}x{payload.height}";
+            var sourceSize = payload == null ? "n/a" : $"{payload.source_width}x{payload.source_height}";
+            var processingMs = payload == null ? 0f : payload.processing_ms;
+            var detections = payload == null ? 0 : payload.detections_count;
+            var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
+            _statsText.text =
+                $"Mode: {displayMode}\n" +
+                $"Processor: {processor} ({processorKind})\n" +
+                $"Returned: {frameSize} | Source: {sourceSize}\n" +
+                $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
+                $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
+                $"Last event: {LastEventMessage}\n" +
+                "Keys: 1 Preview  2 Returned  3 Metadata  4 World";
+        }
+
+        private static bool IsKeyPressed(KeyCode keyCode)
+        {
+#if ENABLE_LEGACY_INPUT_MANAGER
+            return Input.GetKeyDown(keyCode);
+#else
+            return false;
+#endif
         }
 
         private void OnDestroy()
@@ -220,6 +436,26 @@ namespace QuestVisionStream
         }
 
         [Serializable]
+        public struct ReturnedFrameInfo
+        {
+            public string Processor;
+            public string ProcessorKind;
+            public int Width;
+            public int Height;
+            public int SourceWidth;
+            public int SourceHeight;
+            public int OutputWidth;
+            public int OutputHeight;
+            public int DetectionsCount;
+            public float ProcessingMs;
+            public float ServerReceivedMs;
+            public float ServerSentMs;
+            public float FrameAgeMs;
+            public float ReceiveFps;
+            public string LastEventMessage;
+        }
+
+        [Serializable]
         private class ServerMessage
         {
             public string type;
@@ -229,8 +465,17 @@ namespace QuestVisionStream
             public string mime;
             public string encoding;
             public string processor;
+            public string processor_kind;
             public string data;
             public string message;
+            public float processing_ms;
+            public float server_received_ms;
+            public float server_sent_ms;
+            public int source_width;
+            public int source_height;
+            public int output_width;
+            public int output_height;
+            public int detections_count;
             public Detection[] detections;
             public SerializableDictionary metadata;
         }

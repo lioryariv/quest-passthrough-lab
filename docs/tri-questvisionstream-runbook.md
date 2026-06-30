@@ -10,6 +10,7 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 - laptop-side QuestVisionStream server can receive/process frames
 - result data can flow back into Unity
 - returned JPEG video frames can be displayed in Unity when the server is run in `--return-mode frames` or `--return-mode both`
+- current default tuning uses a Quest send resolution capped near `1280x960` and a laptop return width of `1280`
 
 ## Repo locations
 
@@ -47,15 +48,15 @@ Equivalent local repo copy (this is the supported path):
 # from the repo root, with the conda env active:
 #   conda activate quest-passthrough-lab
 cd laptop/QuestVisionStreamServer
-python3 server.py --processor yolo --return-mode both
+python3 server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85
 ```
 
 Useful first-pass test variants:
 
 ```bash
-python3 server.py --processor identity --return-mode frames
-python3 server.py --processor edge --return-mode frames
-python3 server.py --processor yolo --return-mode both
+python3 server.py --processor identity --return-mode frames --return-max-width 1280 --jpeg-quality 85
+python3 server.py --processor edge --return-mode frames --return-max-width 1280 --jpeg-quality 85
+python3 server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85
 ```
 
 Expected behavior:
@@ -82,6 +83,14 @@ Important Unity-side detail:
   - `1` = passthrough preview
   - `2` = returned frames
   - `3` = metadata only
+  - `4` = world-aware returned frames
+- `WorldAwareReturnedFrameRenderer` is the first pass at a non-flat display path:
+  - `full-view-shell` now wraps the returned image onto a head-centered, inward-facing shell
+  - when depth hits are available, the shell can locally warp toward real geometry while still staying view-filling
+  - this is the closest app-rendered approximation to a processed passthrough replacement mode
+  - `adaptive` and `environment-only` use passthrough camera rays plus Meta depth raycasts / sampled depth
+  - those comparison modes are useful for alignment experiments, but they can still look like one projected surface
+  - the new default is meant to feel more like "my whole view is filtered" than "I am looking at a panel"
 - the sample scene now includes `ReturnedFrameCalibrationManager`
   - it places colored sample markers onto the returned frame
   - it casts those same sample points into world space with `PassthroughCameraUtils`

@@ -80,17 +80,21 @@ class VideoProcessor:
         new_height = max(1, int(round(height * scale)))
         return cv2.resize(img, (new_width, new_height), interpolation=cv2.INTER_AREA)
 
-    def _encode_return_frame(self, img):
+    def _encode_return_frame(self, img, result: ProcessorResult):
         resized = self._resize_for_return(img)
-        success, encoded = cv2.imencode(
-            ".jpg",
-            resized,
-            [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality],
+        use_png = result.kind == "edges"
+        extension = ".png" if use_png else ".jpg"
+        params = (
+            [int(cv2.IMWRITE_PNG_COMPRESSION), 2]
+            if use_png
+            else [int(cv2.IMWRITE_JPEG_QUALITY), self.jpeg_quality]
         )
+        mime = "image/png" if use_png else "image/jpeg"
+        success, encoded = cv2.imencode(extension, resized, params)
         if not success:
-            return None, None
+            return None, None, None
 
-        return resized, base64.b64encode(encoded.tobytes()).decode("ascii")
+        return resized, base64.b64encode(encoded.tobytes()).decode("ascii"), mime
 
     def _send_payload(self, payload: Dict[str, Any]):
         if self.data_channel_sender is None:
@@ -104,12 +108,19 @@ class VideoProcessor:
         if not result.detections:
             return
 
+        metadata = result.metadata or {}
         payload = {
             "type": "detections",
             "frame": frame_index,
             "width": int(width),
             "height": int(height),
-            "processor": result.metadata.get("processor", self.processor.name),
+            "processor": metadata.get("processor", self.processor.name),
+            "processor_kind": metadata.get("kind", result.kind),
+            "processing_ms": metadata.get("processing_ms", 0.0),
+            "server_received_ms": metadata.get("server_received_ms", 0.0),
+            "source_width": metadata.get("source_width", int(width)),
+            "source_height": metadata.get("source_height", int(height)),
+            "detections_count": metadata.get("detections_count", len(result.detections)),
             "detections": result.detections,
         }
         self._send_payload(payload)
@@ -118,23 +129,51 @@ class VideoProcessor:
         if result.image is None or (frame_index % self.return_stride) != 0:
             return
 
-        resized, encoded = self._encode_return_frame(result.image)
-        if encoded is None or resized is None:
+        resized, encoded, mime = self._encode_return_frame(result.image, result)
+        if encoded is None or resized is None or mime is None:
             return
 
         height, width = resized.shape[:2]
+        metadata = result.metadata or {}
         payload = {
             "type": "video_frame",
             "frame": frame_index,
             "width": int(width),
             "height": int(height),
-            "mime": "image/jpeg",
+            "mime": mime,
             "encoding": "base64",
-            "processor": result.metadata.get("processor", self.processor.name),
-            "metadata": result.metadata,
+            "processor": metadata.get("processor", self.processor.name),
+            "processor_kind": metadata.get("kind", result.kind),
+            "processing_ms": metadata.get("processing_ms", 0.0),
+            "server_received_ms": metadata.get("server_received_ms", 0.0),
+            "server_sent_ms": metadata.get("server_sent_ms", 0.0),
+            "source_width": metadata.get("source_width", int(width)),
+            "source_height": metadata.get("source_height", int(height)),
+            "output_width": metadata.get("output_width", int(width)),
+            "output_height": metadata.get("output_height", int(height)),
+            "detections_count": metadata.get("detections_count", len(result.detections)),
+            "metadata": metadata,
             "data": encoded,
         }
         self._send_payload(payload)
+
+    def _build_metadata(self, result: ProcessorResult, frame_index: int, source_width: int, source_height: int, server_received_ms: float, processing_started_ms: float, processing_finished_ms: float) -> Dict[str, Any]:
+        metadata = dict(result.metadata or {})
+        output_height, output_width = result.image.shape[:2] if result.image is not None else (source_height, source_width)
+        metadata.setdefault("processor", self.processor.name)
+        metadata["frame_index"] = frame_index
+        metadata["kind"] = result.kind
+        metadata["source_width"] = int(source_width)
+        metadata["source_height"] = int(source_height)
+        metadata["output_width"] = int(output_width)
+        metadata["output_height"] = int(output_height)
+        metadata["detections_count"] = int(len(result.detections))
+        metadata["server_received_ms"] = round(float(server_received_ms), 3)
+        metadata["processing_started_ms"] = round(float(processing_started_ms), 3)
+        metadata["processing_finished_ms"] = round(float(processing_finished_ms), 3)
+        metadata["processing_ms"] = round(float(processing_finished_ms - processing_started_ms), 3)
+        metadata["server_sent_ms"] = round(float(asyncio.get_running_loop().time() * 1000.0), 3)
+        return metadata
 
     async def process_video_stream(self, track):
         print("[VideoProcessor] Starting video processing...")
@@ -158,9 +197,21 @@ class VideoProcessor:
                 if processed_img is None:
                     continue
 
+                source_height, source_width = processed_img.shape[:2]
+                processing_started_ms = asyncio.get_running_loop().time() * 1000.0
                 result = self.processor.process(processed_img, frame=frame, frame_index=self.frame_count)
                 if result is None:
                     continue
+                processing_finished_ms = asyncio.get_running_loop().time() * 1000.0
+                result.metadata = self._build_metadata(
+                    result=result,
+                    frame_index=self.frame_count,
+                    source_width=source_width,
+                    source_height=source_height,
+                    server_received_ms=processing_started_ms,
+                    processing_started_ms=processing_started_ms,
+                    processing_finished_ms=processing_finished_ms,
+                )
 
                 height, width = result.image.shape[:2] if result.image is not None else processed_img.shape[:2]
                 self._send_detections(result, self.frame_count, width, height)

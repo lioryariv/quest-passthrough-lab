@@ -40,8 +40,8 @@ Current working server configuration:
 
 - Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
 - Python version: `3.10.x`
-- Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames`
-- Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both`
+- Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames --return-max-width 1280 --jpeg-quality 85`
+- Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85`
 - Unity receives returned video frames through `QuestVisionStreamEvents.OnServerMessage`
 - Bounding boxes only appear in the returned video when the server is running YOLO or another detector that draws onto the frame
 - `--return-mode frames` suppresses the separate detections JSON payload

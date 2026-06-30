@@ -29,14 +29,14 @@ def parse_arguments():
     parser.add_argument(
         '--return-max-width',
         type=int,
-        default=640,
-        help='Maximum width for returned frames before JPEG encoding (default: 640)',
+        default=960,
+        help='Maximum width for returned frames before JPEG encoding (default: 960)',
     )
     parser.add_argument(
         '--jpeg-quality',
         type=int,
-        default=70,
-        help='JPEG quality for returned frames (default: 70)',
+        default=85,
+        help='JPEG quality for returned frames (default: 85)',
     )
     return parser.parse_args()
 
