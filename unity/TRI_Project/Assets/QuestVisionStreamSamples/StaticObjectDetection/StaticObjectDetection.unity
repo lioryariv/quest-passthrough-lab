@@ -1828,6 +1828,8 @@ MonoBehaviour:
   webCamTextureManager: {fileID: 0}
   environmentRaycast: {fileID: 0}
   autoCreateOverlay: 1
+  showOverlayLabels: 0
+  showWorldMarkers: 0
   invertYAxisForCameraRay: 1
   fallbackDepthMeters: 2
   worldMarkerScale: 0.03
@@ -1866,115 +1868,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &398119876957031287
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_Name
-      value: PCAVideoStreamer
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.size
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value: 
-      objectReference: {fileID: 1051380585}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
-      value: 2
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
-      value: OnDetections
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
-      value: DetectionSpawnerManager, Assembly-CSharp
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName
-      value: UnityEngine.Object, UnityEngine
-      objectReference: {fileID: 0}
-    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: displayMode
-      value: 3
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnUsername
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnServerUrl
-      value: turn:openrelay.metered.ca:443?transport=tcp
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnCredential
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: enableTurnServer
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: signalingServerUrl
-      value: wss://5378-50-147-174-194.ngrok-free.app
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: passthroughCameraManager
-      value: 
-      objectReference: {fileID: 1299479381}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
 --- !u!1 &2055409011
 GameObject:
   m_ObjectHideFlags: 0
@@ -2044,6 +1937,115 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &398119876957031287
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_Name
+      value: PCAVideoStreamer
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: displayMode
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_Target
+      value: 
+      objectReference: {fileID: 1051380585}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
+      value: OnDetections
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
+      value: DetectionSpawnerManager, Assembly-CSharp
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.data[0].m_Arguments.m_ObjectArgumentAssemblyTypeName
+      value: UnityEngine.Object, UnityEngine
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7468787704501389608, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: turnUsername
+      value: openrelayproject
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: turnServerUrl
+      value: turn:openrelay.metered.ca:443?transport=tcp
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: turnCredential
+      value: openrelayproject
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: enableTurnServer
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: signalingServerUrl
+      value: wss://79fb-50-147-174-194.ngrok-free.app
+      objectReference: {fileID: 0}
+    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: passthroughCameraManager
+      value: 
+      objectReference: {fileID: 1299479381}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -73,8 +73,8 @@ If you only see passthrough video in Unity, verify:
 
 - Current operator runbook:
   - `docs/tri-questvisionstream-runbook.md`
-- Native-view replacement design note:
-  - `docs/native-passthrough-replacement-plan.md`
+- Current PI tracker:
+  - `docs/pi-objectives-tracker.md`
 - Integration / architecture notes:
   - `docs/questvisionstream-integration.md`
 - Historical Quest setup doc:

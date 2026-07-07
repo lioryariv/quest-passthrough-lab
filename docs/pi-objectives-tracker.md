@@ -1,0 +1,348 @@
+# PI Objectives Tracker
+
+Fresh project tracker for the current Quest passthrough objective set.
+
+This file replaces the older planning doc that focused too heavily on "native passthrough replacement" as if that were already a realistic implementation target. The point of this tracker is to stay tightly aligned with the PI asks and verify each claim with the current repo, not with assumptions.
+
+## Main Goal
+
+Build and evaluate an "intercepted mode" where Quest passthrough frames go:
+
+1. headset camera
+2. laptop processing
+3. back to headset
+4. displayed as close as possible to "direct mode"
+
+Direct mode:
+- Quest's normal passthrough view shown by the headset pipeline
+
+Intercepted mode:
+- passthrough frame leaves the headset,
+- gets processed on the laptop,
+- comes back into the Unity app,
+- and is shown to the user
+
+The working question is not "can we claim this is native passthrough?"
+
+The working question is:
+- how close can intercepted mode get to direct mode,
+- and what is fundamentally blocked by public APIs?
+
+## Repo Baseline Right Now
+
+Current repo path:
+
+- `PCAVideoStreamer`
+  - captures passthrough frames through `WebCamTextureManager`
+  - sends a single camera stream to the laptop
+- `QuestVisionStreamEvents`
+  - receives returned processed frames
+  - supports mode switching between:
+    - passthrough preview
+    - returned frames
+    - metadata only
+    - world-aware returned frames
+- `WorldAwareReturnedFrameRenderer`
+  - attempts a more camera-aware returned-frame presentation than a simple debug panel
+  - still renders Unity content, not Meta's internal passthrough compositor
+
+Important current truth:
+
+- the repo already supports a normal-vs-return toggle
+- the repo currently streams one camera view, not a confirmed stereo pair
+- the returned view is still a custom Unity rendering path
+- that means the returned view may be useful and more aligned than a flat panel, but it is not proof of true native passthrough replacement
+
+### Current mono reprojection baseline
+
+What the current "return view" path is actually doing:
+
+1. Quest captures one passthrough camera stream through `WebCamTextureManager`.
+2. `PCAVideoStreamer` sends that single RGB stream to the laptop.
+3. The laptop returns one processed frame at a time as a base64-encoded JPEG payload.
+4. `QuestVisionStreamEvents` decodes that JPEG into a Unity `Texture2D`.
+5. `WorldAwareReturnedFrameRenderer` applies that one texture to a Unity-generated mesh.
+6. Mesh vertices are positioned using passthrough camera intrinsics plus either:
+   - a fixed shell,
+   - environment raycast hits,
+   - or a blend of shell plus coarse depth-like warping.
+
+Important limitation of this baseline:
+
+- it is still one monocular image being mapped onto Unity geometry
+- so even when the geometry is more camera-aware, the result is still a custom rendered approximation, not a true replacement of Quest's internal direct passthrough path
+
+## PI Requests To Organize Around
+
+### 1. Direct mode vs intercepted mode comparison
+
+PI ask:
+- user can toggle between direct mode and intercepted mode
+- the two should look as similar as possible except for added intercepted-mode latency
+
+Status:
+- partially done
+
+What still matters:
+- verify the toggle is stable in the current scene
+- verify return mode is really using the returned frame path, not accidentally falling back to something else
+- document visual differences:
+  - sharpness
+  - latency
+  - alignment during head motion
+  - near-object distortion
+
+### 2. Confirm whether reprojection can get us off the "just a 2D plane" problem
+
+PI ask:
+- use camera extrinsics
+- use correct field of view
+- if possible, do camera-correct projection rather than an arbitrary front panel
+
+Status:
+- attempted, not yet proven satisfactory
+
+Core question to verify honestly:
+- can the current public API path produce a result that is more than "just a flat panel" in practice?
+
+What needs to be verified:
+- whether the current world-aware renderer is actually using camera pose and calibration correctly
+- whether the visual result is still fundamentally a mono image mapped onto geometry
+- whether the remaining limitation is:
+  - an implementation bug,
+  - a calibration bug,
+  - or a platform limitation
+
+### 3. Confirm whether two different RGB images are available
+
+PI ask:
+- if two RGB images exist, use one only for the left eye and one only for the right eye
+
+Current evidence:
+- Meta sample code in the repo exposes left-eye and right-eye passthrough camera identities, intrinsics, and poses
+- current app pipeline is built around one `WebCamTextureManager` eye at a time
+
+Status:
+- not yet verified end-to-end
+
+What must be answered:
+- can this project acquire both passthrough RGB views at once in practice?
+- if yes, can both be streamed through the current architecture?
+- if yes, can Unity render them per-eye with the correct calibration?
+- if not, document clearly that the current intercepted mode is fundamentally mono
+
+### 4. Depth map availability from Quest APIs
+
+PI ask:
+- determine whether Quest exposes a usable scene depth map
+- if yes, stream it too so laptop-side editing can optionally use it
+
+Status:
+- open
+
+Important distinction:
+- scene depth / environment depth is not the same thing as "native passthrough compositor depth"
+- even if depth is available, it may still not let us inject processed frames into Meta's own view pipeline
+
+What must be verified:
+- whether public APIs expose depth in the current app stack
+- what form it takes:
+  - per-pixel depth map
+  - environment depth estimate
+  - raycast-only world geometry access
+- whether it is synchronized enough with RGB to be useful for editing
+- what latency / resolution / stability limits it has
+
+### 5. Shared, lab-runnable codebase
+
+PI ask:
+- another person in the lab should be able to run this on another Quest
+
+Status:
+- partially done
+
+What still matters:
+- simplify the setup story
+- keep the runbook current
+- avoid undocumented one-off local hacks
+
+## What We Need To Prove or Disprove
+
+### Claim A
+
+"Intercepted mode can be made visually close to direct mode."
+
+Need to measure:
+- latency
+- alignment
+- stability during head motion
+- sharpness
+
+### Claim B
+
+"We can get off the naive 2D panel."
+
+Need to determine:
+- whether camera-correct reprojection actually improves the returned view
+- whether the result is still fundamentally a mono texture on geometry
+- whether that is good enough for the PI's immediate intermediate target
+
+### Claim C
+
+"We can use left/right RGB separately."
+
+Need to determine:
+- whether both views are available simultaneously through the supported path
+- whether they can be transmitted and rendered per-eye
+
+### Claim D
+
+"We can access usable depth."
+
+Need to determine:
+- whether the API exposes depth we can actually consume
+- whether it is useful enough to help reprojection or downstream editing
+
+### Claim E
+
+"We can match direct mode exactly."
+
+Default position until proven otherwise:
+- probably not through public APIs
+
+This is the one we should treat most cautiously.
+
+## Priority Order
+
+### Priority 1
+
+Lock down the current baseline and comparison path.
+
+Deliverables:
+- direct/intercepted toggle verified
+- identity return path verified
+- brief notes on current quality, latency, and alignment gaps
+
+### Priority 2
+
+Verify the stereo question.
+
+Deliverables:
+- clear answer on one-view vs two-view capture
+- if two-view capture is possible, define the smallest stereo experiment
+
+### Priority 3
+
+Verify the depth question.
+
+Deliverables:
+- clear answer on what depth access exists in the public stack
+- if usable, define how it should be included in the transport
+
+### Priority 4
+
+Re-try reprojection one more time, but in a tightly measured way.
+
+Deliverables:
+- clear pass/fail result on:
+  - flat panel
+  - camera-correct plane
+  - world-aware reprojection shell
+- written conclusion on whether we are still fundamentally stuck with a custom rendered approximation
+
+## Concrete Work Chunks
+
+### Chunk 1. Re-baseline the current repo
+
+Goal:
+- make sure the current app behavior is understood before changing architecture
+
+Tasks:
+- run `identity` processor
+- verify normal view
+- verify return view
+- verify world-aware return view
+- confirm the thumbstick toggle still works
+- record exactly what the user sees in each mode
+
+Success criteria:
+- we can explain the current behavior without guessing
+
+### Chunk 2. Verify whether we are still mono
+
+Goal:
+- answer the PI's "two different RGB images?" question accurately
+
+Tasks:
+- inspect current passthrough camera setup in Unity
+- inspect Meta sample utilities already in repo
+- determine whether simultaneous left/right acquisition is supported in the current approach
+- if possible, make a minimal dual-eye capture experiment
+
+Success criteria:
+- answer is one of:
+  - yes, both views are available and capturable
+  - partially, API exposes them but current path cannot acquire both simultaneously
+  - no, current supported path is effectively single-view
+
+### Chunk 3. Verify depth access
+
+Goal:
+- determine what depth data is actually accessible and useful
+
+Tasks:
+- inspect the public Quest APIs already present in the project
+- identify whether available depth is:
+  - texture-like depth
+  - environment depth
+  - scene mesh / raycast support
+- if accessible, create a minimal logging or visualization test
+
+Success criteria:
+- depth availability is stated precisely, not loosely
+
+### Chunk 4. Retry camera-correct reprojection
+
+Goal:
+- give the PI's reprojection idea one clean, final pass
+
+Tasks:
+- confirm current world-aware renderer math path
+- verify it uses the same source camera intrinsics / extrinsics as the streamed frame
+- test whether a camera-correct plane improves over the naive panel
+- test whether geometry-aware or depth-aware warping improves over the plane
+
+Success criteria:
+- we can say either:
+  - reprojection meaningfully improves intercepted mode
+  - reprojection helps only a little
+  - reprojection still cannot escape the custom-rendered mono limitation
+
+### Chunk 5. Decide the next architecture branch
+
+Goal:
+- avoid drifting into a dead-end implementation
+
+Possible outcomes:
+- keep improving mono intercepted mode
+- move to stereo intercepted mode if dual-view capture is possible
+- add depth-assisted warping if usable depth is available
+- conclude that exact direct-mode equivalence is blocked by public APIs
+
+## Notes For PI Communication
+
+Safe way to describe the current state:
+
+- direct mode is the headset's own passthrough path
+- intercepted mode is a custom research path that leaves the headset, goes to the laptop, and comes back
+- the current returned view is not yet equivalent to direct mode
+- the next key questions are stereo availability, depth availability, and how far calibration-aware reprojection can go
+
+## Source Files To Revisit First
+
+- [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/PCAVideoStreamer.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/PCAVideoStreamer.cs)
+- [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs)
+- [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs)
+- [`unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraUtils.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraUtils.cs)
+- [`unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/WebCamTextureManager.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/WebCamTextureManager.cs)
+- [`unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/CameraToWorld/CameraToWorld.unity`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/CameraToWorld/CameraToWorld.unity)

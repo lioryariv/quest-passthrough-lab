@@ -30,6 +30,7 @@ namespace QuestVisionStream
         [SerializeField] private bool autoCreateReturnedFrameCanvas = true;
         [SerializeField] private bool showStatsOverlay = true;
         [SerializeField] private bool allowKeyboardModeSwitching = true;
+        [SerializeField] private bool allowQuestComparisonToggle = true;
         [SerializeField] private float returnedFrameDistanceMeters = 1.4f;
         [SerializeField] private float returnedFrameWidthMeters = 1.2f;
         [SerializeField] private float returnedFrameVerticalOffsetMeters = 0f;
@@ -38,6 +39,8 @@ namespace QuestVisionStream
         private Texture2D _returnedFrameTexture;
         private Canvas _createdCanvas;
         private Text _statsText;
+        private Canvas _comparisonCanvas;
+        private Text _comparisonText;
         private ServerMessage _lastVideoFrameMessage;
         private float _lastVideoFrameReceivedAt;
         private float _previousVideoFrameReceivedAt;
@@ -78,10 +81,20 @@ namespace QuestVisionStream
         private void Start()
         {
             ApplyDisplayModeState();
+            EnsureComparisonToggleUi();
         }
 
         private void Update()
         {
+            if (allowQuestComparisonToggle && (
+                OVRInput.GetDown(OVRInput.RawButton.RThumbstick) ||
+                OVRInput.GetDown(OVRInput.RawButton.LThumbstick) ||
+                OVRInput.GetDown(OVRInput.Button.SecondaryThumbstick) ||
+                OVRInput.GetDown(OVRInput.Button.PrimaryThumbstick)))
+            {
+                CycleBaselineViews();
+            }
+
             if (allowKeyboardModeSwitching)
             {
                 if (IsKeyPressed(KeyCode.Alpha1))
@@ -103,12 +116,38 @@ namespace QuestVisionStream
             }
 
             UpdateStatsText();
+            UpdateComparisonText();
         }
 
         public void SetDisplayMode(DisplayMode mode)
         {
             displayMode = mode;
             ApplyDisplayModeState();
+            UpdateComparisonText();
+        }
+
+        public void ToggleNormalAndReturnView()
+        {
+            SetDisplayMode(
+                displayMode == DisplayMode.WorldAwareReturnedFrames
+                    ? DisplayMode.PassthroughPreview
+                    : DisplayMode.WorldAwareReturnedFrames);
+        }
+
+        public void CycleBaselineViews()
+        {
+            switch (displayMode)
+            {
+                case DisplayMode.PassthroughPreview:
+                    SetDisplayMode(DisplayMode.ReturnedFrames);
+                    break;
+                case DisplayMode.ReturnedFrames:
+                    SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
+                    break;
+                default:
+                    SetDisplayMode(DisplayMode.PassthroughPreview);
+                    break;
+            }
         }
 
         public bool TryGetReturnedFrameInfo(out ReturnedFrameInfo info)
@@ -330,6 +369,78 @@ namespace QuestVisionStream
             rect.pivot = new Vector2(0.5f, 1f);
         }
 
+        private void EnsureComparisonToggleUi()
+        {
+            if (_comparisonCanvas != null)
+            {
+                return;
+            }
+
+            var camera = Camera.main;
+            if (camera == null)
+            {
+                return;
+            }
+
+            var canvasObject = new GameObject("QuestViewComparisonCanvas");
+            _comparisonCanvas = canvasObject.AddComponent<Canvas>();
+            _comparisonCanvas.renderMode = RenderMode.WorldSpace;
+            canvasObject.AddComponent<CanvasScaler>();
+            canvasObject.AddComponent<GraphicRaycaster>();
+            canvasObject.transform.SetParent(camera.transform, false);
+            canvasObject.transform.localPosition = new Vector3(0f, -0.26f, 0.75f);
+            canvasObject.transform.localRotation = Quaternion.identity;
+            canvasObject.transform.localScale = Vector3.one * 0.001f;
+
+            var textObject = new GameObject("ComparisonText");
+            textObject.transform.SetParent(canvasObject.transform, false);
+            _comparisonText = textObject.AddComponent<Text>();
+            _comparisonText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            _comparisonText.fontSize = 40;
+            _comparisonText.alignment = TextAnchor.MiddleCenter;
+            _comparisonText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            _comparisonText.verticalOverflow = VerticalWrapMode.Overflow;
+            _comparisonText.color = new Color(1f, 1f, 1f, 0.92f);
+
+            var rect = _comparisonText.rectTransform;
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(920f, 150f);
+
+            UpdateComparisonText();
+        }
+
+        private void UpdateComparisonText()
+        {
+            if (_comparisonCanvas == null)
+            {
+                EnsureComparisonToggleUi();
+            }
+
+            if (_comparisonText == null)
+            {
+                return;
+            }
+
+            var modeLabel = displayMode switch
+            {
+                DisplayMode.PassthroughPreview => "normal view",
+                DisplayMode.ReturnedFrames => "return view (flat)",
+                DisplayMode.WorldAwareReturnedFrames => "return view (world-aware)",
+                DisplayMode.MetadataOnly => "metadata only",
+                _ => displayMode.ToString()
+            };
+
+            var controlHint = allowQuestComparisonToggle
+                ? "Left or right thumbstick click: cycle normal -> flat -> world-aware"
+                : "Toggle disabled";
+
+            _comparisonText.text =
+                $"View: {modeLabel}\n" +
+                controlHint;
+        }
+
         private void UpdateReturnedFrameLayout(int width, int height)
         {
             if (_createdCanvas == null || returnedFrameRawImage == null)
@@ -410,7 +521,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Returned  3 Metadata  4 World";
+                "Keys: 1 Preview  2 Flat  3 Metadata  4 World";
         }
 
         private static bool IsKeyPressed(KeyCode keyCode)
@@ -432,6 +543,11 @@ namespace QuestVisionStream
             if (_createdCanvas != null)
             {
                 Destroy(_createdCanvas.gameObject);
+            }
+
+            if (_comparisonCanvas != null)
+            {
+                Destroy(_comparisonCanvas.gameObject);
             }
         }
 

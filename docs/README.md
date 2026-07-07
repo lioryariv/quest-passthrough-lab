@@ -12,8 +12,8 @@ source of truth.
 Current working runbook:
 - `docs/tri-questvisionstream-runbook.md`
 
-Native-view replacement design note:
-- `docs/native-passthrough-replacement-plan.md`
+Current PI tracker:
+- `docs/pi-objectives-tracker.md`
 
 Integration details:
 - `docs/questvisionstream-integration.md`
