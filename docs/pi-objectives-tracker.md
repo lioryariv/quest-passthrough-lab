@@ -91,6 +91,8 @@ What still matters:
   - latency
   - alignment during head motion
   - near-object distortion
+ - track runtime stability issues such as return-view crashes
+ - track the current quality gap between direct mode and returned modes
 
 ### 2. Confirm whether reprojection can get us off the "just a 2D plane" problem
 
@@ -264,9 +266,24 @@ Tasks:
 - verify world-aware return view
 - confirm the thumbstick toggle still works
 - record exactly what the user sees in each mode
+ - record whether world-aware mode still reads as a close-up plane with black borders
+ - record whether the app crashes after entering return modes
+ - record the quality gap between direct mode and returned modes
 
 Success criteria:
 - we can explain the current behavior without guessing
+
+Current observed issues to carry forward:
+- returned modes are visibly lower quality than direct mode
+- world-aware mode may still appear as a close-up framed surface with black surrounding regions
+- return-mode stability is not yet reliable because the app has crashed during testing
+
+Screenshot-based Step 1 verdict:
+- `normal view` appears full and natural
+- `return view (flat)` clearly shows a framed returned image with visible surrounding borders
+- `return view (world-aware)` still does not read like direct passthrough replacement
+- the current world-aware result appears zoomed/cropped and still feels like a close rendered surface rather than a true scene-matched view
+- returned modes are also noticeably softer than direct mode even in `identity`
 
 ### Chunk 2. Verify whether we are still mono
 

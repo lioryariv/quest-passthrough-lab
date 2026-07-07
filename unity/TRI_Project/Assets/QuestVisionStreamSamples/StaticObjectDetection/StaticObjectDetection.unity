@@ -1905,14 +1905,14 @@ MonoBehaviour:
   gridColumns: 28
   gridRows: 20
   fallbackDepthMeters: 2
-  fullViewShellRadiusMeters: 0.38
-  fullViewFovScale: 1.35
+  fullViewShellRadiusMeters: 1.25
+  fullViewFovScale: 1.75
   useEnvironmentRaycast: 1
   invertYAxisForCameraRay: 1
   rebuildEveryNFrames: 3
   opacity: 1
   shellDepthOffsetMeters: 0.15
-  fullViewDepthWarpBlend: 0.65
+  fullViewDepthWarpBlend: 0.35
   maxFullViewDepthMeters: 3.5
   showStatusOverlay: 1
   depthSampleColumns: 3
