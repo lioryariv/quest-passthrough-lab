@@ -19,6 +19,7 @@ namespace QuestVisionStream
         public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
         public DisplayMode CurrentDisplayMode => displayMode;
+        public string RemoteVideoTrackState => _remoteVideoTrackState;
 
         public UnityEvent onConnectionStarted;
         public UnityEvent onConnectionClosed;
@@ -46,6 +47,7 @@ namespace QuestVisionStream
         private float _previousVideoFrameReceivedAt;
         private float _videoFramesPerSecond;
         private int _videoFramesSeen;
+        private string _remoteVideoTrackState = "unknown";
 
         public void OnPeerConnectionStarted(string _)
         {
@@ -166,6 +168,8 @@ namespace QuestVisionStream
                 ProcessorKind = payload.processor_kind ?? string.Empty,
                 Width = payload.width,
                 Height = payload.height,
+                Mime = payload.mime ?? string.Empty,
+                PayloadBytes = payload.payload_bytes,
                 SourceWidth = payload.source_width,
                 SourceHeight = payload.source_height,
                 OutputWidth = payload.output_width,
@@ -234,6 +238,11 @@ namespace QuestVisionStream
                     Debug.Log("QuestVisionStreamEvents: processor metadata received");
                     _lastVideoFrameMessage = payload;
                     break;
+                case "remote_video_track":
+                    _remoteVideoTrackState = string.IsNullOrWhiteSpace(payload.state) ? "unknown" : payload.state;
+                    LastEventMessage = $"Remote video track {_remoteVideoTrackState}";
+                    Debug.Log($"QuestVisionStreamEvents: remote video track {_remoteVideoTrackState}");
+                    break;
                 case "ready":
                     LastEventMessage = "Server ready";
                     Debug.Log("QuestVisionStreamEvents: server ready");
@@ -281,6 +290,9 @@ namespace QuestVisionStream
                     Destroy(_returnedFrameTexture);
                 }
                 _returnedFrameTexture = new Texture2D(Mathf.Max(2, payload.width), Mathf.Max(2, payload.height), TextureFormat.RGBA32, false);
+                _returnedFrameTexture.wrapMode = TextureWrapMode.Clamp;
+                _returnedFrameTexture.filterMode = FilterMode.Bilinear;
+                _returnedFrameTexture.anisoLevel = 8;
             }
 
             if (!_returnedFrameTexture.LoadImage(frameBytes, false))
@@ -288,6 +300,10 @@ namespace QuestVisionStream
                 Debug.LogWarning("QuestVisionStreamEvents: frame image decode failed");
                 return;
             }
+
+            _returnedFrameTexture.wrapMode = TextureWrapMode.Clamp;
+            _returnedFrameTexture.filterMode = FilterMode.Bilinear;
+            _returnedFrameTexture.anisoLevel = 8;
 
             returnedFrameRawImage.texture = _returnedFrameTexture;
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
@@ -511,6 +527,8 @@ namespace QuestVisionStream
             var processorKind = string.IsNullOrWhiteSpace(payload?.processor_kind) ? "n/a" : payload.processor_kind;
             var frameSize = payload == null ? "no frame yet" : $"{payload.width}x{payload.height}";
             var sourceSize = payload == null ? "n/a" : $"{payload.source_width}x{payload.source_height}";
+            var mime = string.IsNullOrWhiteSpace(payload?.mime) ? "n/a" : payload.mime;
+            var payloadKb = payload == null ? 0f : payload.payload_bytes / 1024f;
             var processingMs = payload == null ? 0f : payload.processing_ms;
             var detections = payload == null ? 0 : payload.detections_count;
             var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
@@ -518,6 +536,8 @@ namespace QuestVisionStream
                 $"Mode: {displayMode}\n" +
                 $"Processor: {processor} ({processorKind})\n" +
                 $"Returned: {frameSize} | Source: {sourceSize}\n" +
+                $"Format: {mime} | Payload: {payloadKb:F0} KB\n" +
+                $"Remote track: {_remoteVideoTrackState}\n" +
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
@@ -558,6 +578,8 @@ namespace QuestVisionStream
             public string ProcessorKind;
             public int Width;
             public int Height;
+            public string Mime;
+            public int PayloadBytes;
             public int SourceWidth;
             public int SourceHeight;
             public int OutputWidth;
@@ -580,10 +602,12 @@ namespace QuestVisionStream
             public int height;
             public string mime;
             public string encoding;
+            public int payload_bytes;
             public string processor;
             public string processor_kind;
             public string data;
             public string message;
+            public string state;
             public float processing_ms;
             public float server_received_ms;
             public float server_sent_ms;

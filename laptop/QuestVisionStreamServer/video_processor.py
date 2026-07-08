@@ -18,8 +18,9 @@ class VideoProcessor:
         rotate_180: bool = False,
         log_interval: int = 30,
         return_stride: int = 1,
-        return_max_width: int = 640,
-        jpeg_quality: int = 70,
+        return_max_width: int = 0,
+        jpeg_quality: int = 92,
+        return_format: str = "auto",
     ):
         self.processor = processor
         self.enable_display = enable_display
@@ -28,16 +29,21 @@ class VideoProcessor:
         self.rotate_180 = rotate_180
         self.log_interval = log_interval
         self.return_stride = max(1, return_stride)
-        self.return_max_width = max(1, return_max_width)
+        self.return_max_width = 0 if return_max_width <= 0 else return_max_width
         self.jpeg_quality = max(1, min(100, jpeg_quality))
+        self.return_format = return_format
 
         self.frame_count = 0
         self.last_fps_time = 0
         self.fps_frame_count = 0
         self.data_channel_sender: Optional[Callable[[Dict[str, Any]], None]] = None
+        self.return_video_track = None
 
     def set_data_channel_sender(self, sender: Callable[[Dict[str, Any]], None]):
         self.data_channel_sender = sender
+
+    def set_return_video_track(self, track):
+        self.return_video_track = track
 
     def process_frame(self, frame) -> Optional[Any]:
         try:
@@ -72,7 +78,7 @@ class VideoProcessor:
 
     def _resize_for_return(self, img):
         height, width = img.shape[:2]
-        if width <= self.return_max_width:
+        if self.return_max_width <= 0 or width <= self.return_max_width:
             return img
 
         scale = self.return_max_width / float(width)
@@ -82,7 +88,12 @@ class VideoProcessor:
 
     def _encode_return_frame(self, img, result: ProcessorResult):
         resized = self._resize_for_return(img)
-        use_png = result.kind == "edges"
+        if self.return_format == "png":
+            use_png = True
+        elif self.return_format == "jpeg":
+            use_png = False
+        else:
+            use_png = result.kind in ("edges", "identity")
         extension = ".png" if use_png else ".jpg"
         params = (
             [int(cv2.IMWRITE_PNG_COMPRESSION), 2]
@@ -142,6 +153,7 @@ class VideoProcessor:
             "height": int(height),
             "mime": mime,
             "encoding": "base64",
+            "payload_bytes": len(encoded),
             "processor": metadata.get("processor", self.processor.name),
             "processor_kind": metadata.get("kind", result.kind),
             "processing_ms": metadata.get("processing_ms", 0.0),
@@ -216,6 +228,8 @@ class VideoProcessor:
                 height, width = result.image.shape[:2] if result.image is not None else processed_img.shape[:2]
                 self._send_detections(result, self.frame_count, width, height)
                 self._send_video_frame(result, self.frame_count)
+                if result.image is not None and self.return_video_track is not None:
+                    self.return_video_track.push_bgr_frame(result.image)
 
                 if result.metadata:
                     self._send_payload({

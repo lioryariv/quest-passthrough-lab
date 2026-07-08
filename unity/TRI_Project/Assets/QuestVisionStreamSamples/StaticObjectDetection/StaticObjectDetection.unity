@@ -1905,8 +1905,8 @@ MonoBehaviour:
   gridColumns: 28
   gridRows: 20
   fallbackDepthMeters: 2
-  fullViewShellRadiusMeters: 1.25
-  fullViewFovScale: 1.75
+  fullViewShellRadiusMeters: 1.4
+  fullViewFovScale: 2.1
   useEnvironmentRaycast: 1
   invertYAxisForCameraRay: 1
   rebuildEveryNFrames: 3
@@ -1922,6 +1922,17 @@ MonoBehaviour:
   usePerVertexEnvironmentRaycast: 1
   enableDepthWarpOnFullViewShell: 1
   hideNativePassthroughInReplacementMode: 1
+  showVertexDebug: 0
+  showWireframeDebug: 0
+  debugVertexSizeMeters: 0.08
+  debugVertexOffsetMeters: 0.03
+  dimSurfaceDuringVertexDebug: 1
+  debugSurfaceOpacity: 0.15
+  hideSurfaceDuringVertexDebug: 1
+  debugHitColor: {r: 0.1, g: 1, b: 0.1, a: 0.9}
+  debugFallbackColor: {r: 1, g: 0.2, b: 0.2, a: 0.9}
+  debugWireColor: {r: 0.2, g: 0.8, b: 1, a: 0.95}
+  debugWireWidthMeters: 0.006
 --- !u!4 &2055409013
 Transform:
   m_ObjectHideFlags: 0
@@ -2035,7 +2046,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://79fb-50-147-174-194.ngrok-free.app
+      value: wss://8f5e-50-147-174-194.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager

@@ -42,6 +42,18 @@ namespace QuestVisionStream
         [SerializeField] private bool usePerVertexEnvironmentRaycast = true;
         [SerializeField] private bool enableDepthWarpOnFullViewShell = true;
         [SerializeField] private bool hideNativePassthroughInReplacementMode = true;
+        [Header("Debug")]
+        [SerializeField] private bool showVertexDebug = false;
+        [SerializeField] private bool showWireframeDebug = false;
+        [SerializeField] private float debugVertexSizeMeters = 0.08f;
+        [SerializeField] private float debugVertexOffsetMeters = 0.03f;
+        [SerializeField] private bool dimSurfaceDuringVertexDebug = true;
+        [Range(0.01f, 1f)][SerializeField] private float debugSurfaceOpacity = 0.15f;
+        [SerializeField] private bool hideSurfaceDuringVertexDebug = true;
+        [SerializeField] private Color debugHitColor = new Color(0.1f, 1f, 0.1f, 0.9f);
+        [SerializeField] private Color debugFallbackColor = new Color(1f, 0.2f, 0.2f, 0.9f);
+        [SerializeField] private Color debugWireColor = new Color(0.2f, 0.8f, 1f, 0.95f);
+        [SerializeField] private float debugWireWidthMeters = 0.006f;
 
         public string LastProjectionMode { get; private set; } = "not-ready";
 
@@ -60,6 +72,15 @@ namespace QuestVisionStream
         private Text _statusText;
         private Camera _mainCamera;
         private OVRPassthroughLayer _passthroughLayer;
+        private GameObject _debugRoot;
+        private Transform[] _debugVertices;
+        private bool[] _lastVertexHitFlags;
+        private Material _debugHitMaterial;
+        private Material _debugFallbackMaterial;
+        private GameObject _wireframeRoot;
+        private LineRenderer[] _wireframeRows;
+        private LineRenderer[] _wireframeColumns;
+        private Material _debugWireMaterial;
 
         private void Awake()
         {
@@ -98,6 +119,18 @@ namespace QuestVisionStream
                 _surfaceObject.SetActive(shouldRender);
             }
 
+            var anyDebugActive = showVertexDebug || showWireframeDebug;
+
+            if (_debugRoot != null)
+            {
+                _debugRoot.SetActive(shouldRender && showVertexDebug);
+            }
+
+            if (_wireframeRoot != null)
+            {
+                _wireframeRoot.SetActive(shouldRender && showWireframeDebug);
+            }
+
             UpdatePassthroughVisibility(shouldRender);
 
             if (!shouldRender || _surfaceMaterial == null)
@@ -107,7 +140,12 @@ namespace QuestVisionStream
             }
 
             _surfaceMaterial.mainTexture = questVisionStreamEvents.ReturnedFrameTexture;
-            _surfaceMaterial.color = new Color(1f, 1f, 1f, opacity);
+            var activeOpacity = anyDebugActive && hideSurfaceDuringVertexDebug
+                ? 0f
+                : anyDebugActive && dimSurfaceDuringVertexDebug
+                    ? debugSurfaceOpacity
+                    : opacity;
+            _surfaceMaterial.color = new Color(1f, 1f, 1f, activeOpacity);
 
             _frameCounter++;
             if (_frameCounter % Mathf.Max(1, rebuildEveryNFrames) == 0)
@@ -157,6 +195,8 @@ namespace QuestVisionStream
             }
 
             BuildMeshTopology();
+            EnsureDebugMarkers();
+            EnsureWireframeDebug();
             EnsureStatusOverlay();
         }
 
@@ -211,6 +251,7 @@ namespace QuestVisionStream
             _vertices = new Vector3[vertexColumns * vertexRows];
             _uvs = new Vector2[vertexColumns * vertexRows];
             _triangles = new int[columns * rows * 6];
+            _lastVertexHitFlags = new bool[vertexColumns * vertexRows];
 
             var triangleIndex = 0;
             for (var row = 0; row < vertexRows; row++)
@@ -247,6 +288,9 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+
+            EnsureDebugMarkers();
+            EnsureWireframeDebug();
         }
 
         private void RebuildSurfaceMesh()
@@ -288,11 +332,13 @@ namespace QuestVisionStream
                     if (TryGetEnvironmentWorldPoint(ray, out var worldPoint))
                     {
                         _vertices[vertexIndex] = worldPoint;
+                        _lastVertexHitFlags[vertexIndex] = true;
                     }
                     else
                     {
                         var depth = SampleDepthAt(u, v);
                         _vertices[vertexIndex] = ray.origin + ray.direction.normalized * depth;
+                        _lastVertexHitFlags[vertexIndex] = false;
                     }
                 }
             }
@@ -304,6 +350,8 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDebugMarkers();
+            UpdateWireframeDebug();
         }
 
         private void RebuildFullViewShell(
@@ -355,10 +403,12 @@ namespace QuestVisionStream
                         var clampedDistance = Mathf.Min(hitDistance, Mathf.Max(radius, maxFullViewDepthMeters));
                         var clampedWarpPoint = shellPose.position + worldDirection.normalized * clampedDistance;
                         _vertices[vertexIndex] = Vector3.Lerp(shellPoint, clampedWarpPoint, fullViewDepthWarpBlend);
+                        _lastVertexHitFlags[vertexIndex] = true;
                     }
                     else
                     {
                         _vertices[vertexIndex] = shellPoint;
+                        _lastVertexHitFlags[vertexIndex] = false;
                     }
                 }
             }
@@ -373,6 +423,8 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDebugMarkers();
+            UpdateWireframeDebug();
         }
 
         private static Vector3 ImagePointToCameraDirection(PassthroughCameraIntrinsics intrinsics, Vector2Int pixel, float fovScale = 1f)
@@ -529,19 +581,287 @@ namespace QuestVisionStream
             }
 
             var scenePermission = environmentRaycast != null && environmentRaycast.HasScenePermission();
+            var warpActive = projectionStyle == ProjectionStyle.FullViewShell
+                ? enableDepthWarpOnFullViewShell && _lastEnvironmentHitCount > 0
+                : useEnvironmentRaycast && _lastEnvironmentHitCount > 0;
+            var meshSize = $"{Mathf.Max(2, gridColumns)}x{Mathf.Max(2, gridRows)}";
             var projectionDetails = projectionStyle == ProjectionStyle.FullViewShell
                 ? $"Shell radius: {fullViewShellRadiusMeters:0.00}m, FOV scale: {fullViewFovScale:0.00}, depth warp: {enableDepthWarpOnFullViewShell}\n"
                 : usePerVertexEnvironmentRaycast
                     ? "Depth source: per-vertex depth raycast\n"
                     : "Depth source: sampled depth raycast\n";
+            var remoteTrackState = questVisionStreamEvents != null
+                ? questVisionStreamEvents.RemoteVideoTrackState
+                : "unknown";
             _statusText.text =
                 "World-aware mode\n" +
                 $"Projection: {LastProjectionMode}\n" +
                 projectionDetails +
+                $"Remote track: {remoteTrackState}\n" +
+                $"Mesh grid: {meshSize}\n" +
+                $"Warp active: {warpActive}\n" +
+                $"Vertex debug: {showVertexDebug}\n" +
+                $"Wireframe debug: {showWireframeDebug}\n" +
+                $"Debug offset: {debugVertexOffsetMeters:0.00}m\n" +
+                $"Hide surface in debug: {hideSurfaceDuringVertexDebug}\n" +
                 $"Native passthrough hidden: {hideNativePassthroughInReplacementMode && active}\n" +
                 $"Scene access: {scenePermission}\n" +
                 $"Depth hits: {_lastEnvironmentHitCount}\n" +
                 $"Surface active: {active}";
+        }
+
+        private void EnsureDebugMarkers()
+        {
+            if (_vertices == null)
+            {
+                return;
+            }
+
+            if (_debugRoot == null)
+            {
+                _debugRoot = new GameObject("WorldAwareReturnedFrameDebug");
+                _debugRoot.transform.SetParent(null, false);
+            }
+
+            if (_debugVertices != null && _debugVertices.Length == _vertices.Length)
+            {
+                return;
+            }
+
+            if (_debugRoot != null)
+            {
+                Destroy(_debugRoot);
+                _debugRoot = new GameObject("WorldAwareReturnedFrameDebug");
+                _debugRoot.transform.SetParent(null, false);
+            }
+
+            _debugVertices = new Transform[_vertices.Length];
+            EnsureDebugMaterials();
+            for (var i = 0; i < _vertices.Length; i++)
+            {
+                var marker = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                marker.name = $"DebugVertex_{i}";
+                marker.transform.SetParent(_debugRoot.transform, false);
+                marker.transform.localScale = Vector3.one * debugVertexSizeMeters;
+
+                var collider = marker.GetComponent<Collider>();
+                if (collider != null)
+                {
+                    Destroy(collider);
+                }
+
+                var renderer = marker.GetComponent<Renderer>();
+                if (renderer != null)
+                {
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    renderer.receiveShadows = false;
+                    renderer.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+                    renderer.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+                    renderer.sharedMaterial = _debugFallbackMaterial;
+                }
+
+                _debugVertices[i] = marker.transform;
+            }
+        }
+
+        private void UpdateDebugMarkers()
+        {
+            if (_debugVertices == null || _vertices == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < _debugVertices.Length && i < _vertices.Length; i++)
+            {
+                var marker = _debugVertices[i];
+                if (marker == null)
+                {
+                    continue;
+                }
+
+                marker.position = OffsetDebugPoint(_vertices[i]);
+                marker.localScale = Vector3.one * debugVertexSizeMeters;
+
+                var renderer = marker.GetComponent<Renderer>();
+                if (renderer != null)
+                {
+                    renderer.sharedMaterial = _lastVertexHitFlags != null && i < _lastVertexHitFlags.Length && _lastVertexHitFlags[i]
+                        ? _debugHitMaterial
+                        : _debugFallbackMaterial;
+                }
+            }
+        }
+
+        private void EnsureDebugMaterials()
+        {
+            if (_debugHitMaterial != null && _debugFallbackMaterial != null && _debugWireMaterial != null)
+            {
+                return;
+            }
+
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+            if (shader == null)
+            {
+                shader = Shader.Find("Unlit/Color");
+            }
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            if (shader == null)
+            {
+                return;
+            }
+
+            _debugHitMaterial = new Material(shader)
+            {
+                color = debugHitColor
+            };
+            _debugFallbackMaterial = new Material(shader)
+            {
+                color = debugFallbackColor
+            };
+            _debugWireMaterial = new Material(shader)
+            {
+                color = debugWireColor
+            };
+
+            _debugHitMaterial.renderQueue = 4000;
+            _debugFallbackMaterial.renderQueue = 4000;
+            _debugWireMaterial.renderQueue = 4000;
+        }
+
+        private void EnsureWireframeDebug()
+        {
+            if (_vertices == null)
+            {
+                return;
+            }
+
+            var columns = Mathf.Max(2, gridColumns);
+            var rows = Mathf.Max(2, gridRows);
+            var vertexColumns = columns + 1;
+            var vertexRows = rows + 1;
+
+            EnsureDebugMaterials();
+
+            if (_wireframeRoot == null)
+            {
+                _wireframeRoot = new GameObject("WorldAwareReturnedFrameWireframe");
+                _wireframeRoot.transform.SetParent(null, false);
+            }
+
+            if (_wireframeRows != null &&
+                _wireframeColumns != null &&
+                _wireframeRows.Length == vertexRows &&
+                _wireframeColumns.Length == vertexColumns)
+            {
+                return;
+            }
+
+            if (_wireframeRoot != null)
+            {
+                Destroy(_wireframeRoot);
+                _wireframeRoot = new GameObject("WorldAwareReturnedFrameWireframe");
+                _wireframeRoot.transform.SetParent(null, false);
+            }
+
+            _wireframeRows = new LineRenderer[vertexRows];
+            _wireframeColumns = new LineRenderer[vertexColumns];
+
+            for (var row = 0; row < vertexRows; row++)
+            {
+                _wireframeRows[row] = CreateWireLine($"WireRow_{row}", vertexColumns);
+            }
+
+            for (var column = 0; column < vertexColumns; column++)
+            {
+                _wireframeColumns[column] = CreateWireLine($"WireColumn_{column}", vertexRows);
+            }
+        }
+
+        private LineRenderer CreateWireLine(string name, int pointCount)
+        {
+            var obj = new GameObject(name);
+            obj.transform.SetParent(_wireframeRoot.transform, false);
+            var lr = obj.AddComponent<LineRenderer>();
+            lr.sharedMaterial = _debugWireMaterial;
+            lr.useWorldSpace = true;
+            lr.loop = false;
+            lr.positionCount = pointCount;
+            lr.startWidth = debugWireWidthMeters;
+            lr.endWidth = debugWireWidthMeters;
+            lr.numCapVertices = 0;
+            lr.numCornerVertices = 0;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            lr.receiveShadows = false;
+            lr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            lr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            return lr;
+        }
+
+        private void UpdateWireframeDebug()
+        {
+            if (_wireframeRows == null || _wireframeColumns == null || _vertices == null)
+            {
+                return;
+            }
+
+            var columns = Mathf.Max(2, gridColumns);
+            var rows = Mathf.Max(2, gridRows);
+            var vertexColumns = columns + 1;
+
+            for (var row = 0; row <= rows; row++)
+            {
+                var line = _wireframeRows[row];
+                if (line == null)
+                {
+                    continue;
+                }
+
+                line.startWidth = debugWireWidthMeters;
+                line.endWidth = debugWireWidthMeters;
+
+                for (var column = 0; column <= columns; column++)
+                {
+                    var vertexIndex = row * vertexColumns + column;
+                    line.SetPosition(column, OffsetDebugPoint(_vertices[vertexIndex]));
+                }
+            }
+
+            for (var column = 0; column <= columns; column++)
+            {
+                var line = _wireframeColumns[column];
+                if (line == null)
+                {
+                    continue;
+                }
+
+                line.startWidth = debugWireWidthMeters;
+                line.endWidth = debugWireWidthMeters;
+
+                for (var row = 0; row <= rows; row++)
+                {
+                    var vertexIndex = row * vertexColumns + column;
+                    line.SetPosition(row, OffsetDebugPoint(_vertices[vertexIndex]));
+                }
+            }
+        }
+
+        private Vector3 OffsetDebugPoint(Vector3 point)
+        {
+            if (_mainCamera != null)
+            {
+                var towardCamera = (_mainCamera.transform.position - point).normalized;
+                point += towardCamera * debugVertexOffsetMeters;
+            }
+
+            return point;
         }
 
         private void OnDestroy()
@@ -559,6 +879,31 @@ namespace QuestVisionStream
             if (_surfaceObject != null)
             {
                 Destroy(_surfaceObject);
+            }
+
+            if (_debugRoot != null)
+            {
+                Destroy(_debugRoot);
+            }
+
+            if (_debugHitMaterial != null)
+            {
+                Destroy(_debugHitMaterial);
+            }
+
+            if (_debugFallbackMaterial != null)
+            {
+                Destroy(_debugFallbackMaterial);
+            }
+
+            if (_debugWireMaterial != null)
+            {
+                Destroy(_debugWireMaterial);
+            }
+
+            if (_wireframeRoot != null)
+            {
+                Destroy(_wireframeRoot);
             }
 
             if (_statusCanvas != null)

@@ -4,10 +4,10 @@ namespace QuestVisionStream.Utils
 {
     public static class ResolutionUtils
     {
-        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 960, int maxHeight = 720)
+        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 0, int maxHeight = 0)
         {
-            var width = Mathf.Min(maxWidth, sourceWidth);
-            var height = Mathf.Min(maxHeight, sourceHeight);
+            var width = maxWidth > 0 ? Mathf.Min(maxWidth, sourceWidth) : sourceWidth;
+            var height = maxHeight > 0 ? Mathf.Min(maxHeight, sourceHeight) : sourceHeight;
 
             var aspect = sourceHeight > 0 ? (float)sourceWidth / sourceHeight : 1f;
             if (height > 0 && width / (float)height > aspect)

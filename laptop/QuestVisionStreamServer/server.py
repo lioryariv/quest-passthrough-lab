@@ -29,14 +29,20 @@ def parse_arguments():
     parser.add_argument(
         '--return-max-width',
         type=int,
-        default=960,
-        help='Maximum width for returned frames before JPEG encoding (default: 960)',
+        default=0,
+        help='Maximum width for returned frames before encoding; 0 keeps full source width (default: 0)',
     )
     parser.add_argument(
         '--jpeg-quality',
         type=int,
-        default=85,
-        help='JPEG quality for returned frames (default: 85)',
+        default=92,
+        help='JPEG quality for returned frames (default: 92)',
+    )
+    parser.add_argument(
+        '--return-format',
+        choices=['auto', 'jpeg', 'png'],
+        default='auto',
+        help='Returned frame encoding. auto uses PNG for identity/edges and JPEG otherwise (default: auto)',
     )
     return parser.parse_args()
 
@@ -62,6 +68,7 @@ async def main():
         return_stride=args.return_stride,
         return_max_width=args.return_max_width,
         jpeg_quality=args.jpeg_quality,
+        return_format=args.return_format,
     )
 
     server = WebRTCServer(

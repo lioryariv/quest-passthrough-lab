@@ -9,6 +9,7 @@ from aiortc import (
     RTCDataChannel,
 )
 from aiortc.sdp import candidate_from_sdp, candidate_to_sdp
+from return_video_track import ProcessedReturnVideoTrack
 from video_processor import VideoProcessor
 
 class WebRTCServer:
@@ -19,6 +20,8 @@ class WebRTCServer:
         self.pcs = set()
         from typing import Optional
         self.detections_channel: Optional[RTCDataChannel] = None
+        self.return_video_track = ProcessedReturnVideoTrack()
+        self.video_processor.set_return_video_track(self.return_video_track)
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor
@@ -39,6 +42,8 @@ class WebRTCServer:
         )
         pc = RTCPeerConnection(configuration=config)
         self.pcs.add(pc)
+        pc.addTrack(self.return_video_track)
+        print("[WebRTC] Added processed return video track")
         
         offer_received = False
         video_task = None
@@ -109,9 +114,22 @@ class WebRTCServer:
                     
                     offer = RTCSessionDescription(sdp=data["sdp"], type="offer")
                     await pc.setRemoteDescription(offer)
+                    print(f"[WebRTC] Remote offer transceivers: {len(pc.getTransceivers())}")
+                    for index, transceiver in enumerate(pc.getTransceivers()):
+                        direction = getattr(transceiver, "direction", "unknown")
+                        current_direction = getattr(transceiver, "currentDirection", None)
+                        kind_name = "unknown"
+                        receiver = getattr(transceiver, "receiver", None)
+                        receiver_track = getattr(receiver, "track", None)
+                        if receiver_track is not None:
+                            kind_name = getattr(receiver_track, "kind", "unknown")
+                        print(
+                            f"[WebRTC] Offer m-line {index}: kind={kind_name} direction={direction} current={current_direction}"
+                        )
                     
                     answer = await pc.createAnswer()
                     await pc.setLocalDescription(answer)
+                    print(f"[WebRTC] Local answer transceivers: {len(pc.getTransceivers())}")
                     
                     response = {"type": "answer", "sdp": pc.localDescription.sdp}
                     await websocket.send(json.dumps(response))

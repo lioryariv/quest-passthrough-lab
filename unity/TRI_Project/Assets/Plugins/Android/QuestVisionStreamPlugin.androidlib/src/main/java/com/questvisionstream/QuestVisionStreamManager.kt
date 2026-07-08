@@ -26,6 +26,7 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private var dataChannel: DataChannel? = null
     private val dataChannelByLabel: MutableMap<String, DataChannel> = mutableMapOf()
     private var config: PluginConfig = PluginConfig()
+    private var remoteVideoTrackPresent = false
 
     private var unityCallbackGameObject: String = "QuestVisionStreamReceiver"
     private var unityCallbackMethod: String = "OnDetections"
@@ -73,6 +74,7 @@ class QuestVisionStreamManager(private val activity: Activity) {
         unityCallbackGameObject = gameObjectName
         unityCallbackMethod = methodName
         Log.i(TAG, "Unity message target set to $unityCallbackGameObject.$unityCallbackMethod")
+        UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"bridge-ready"}""")
     }
 
     fun connectToSignalingServer(url: String) {
@@ -126,6 +128,7 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private fun createPeerConnection(videoTrack: VideoTrack) {
         val config = buildRtcConfig()
         Log.i(TAG, "Creating PeerConnection with ${iceServers.size} ICE servers...")
+        remoteVideoTrackPresent = false
         peerConnection = peerConnectionFactory.createPeerConnection(config, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate) {
                 Log.i(TAG, "Sending ICE candidate")
@@ -143,6 +146,10 @@ class QuestVisionStreamManager(private val activity: Activity) {
                 }
                 if (newState == PeerConnection.PeerConnectionState.CLOSED || newState == PeerConnection.PeerConnectionState.FAILED || newState == PeerConnection.PeerConnectionState.DISCONNECTED) {
                     UnityBridge.send(unityCallbackGameObject, "OnPeerConnectionClosed", "")
+                    if (remoteVideoTrackPresent) {
+                        remoteVideoTrackPresent = false
+                        UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"absent"}""")
+                    }
                 }
             }
 
@@ -159,7 +166,12 @@ class QuestVisionStreamManager(private val activity: Activity) {
             }
 
             override fun onTrack(transceiver: RtpTransceiver) {
-                Log.i(TAG, "Remote track added: ${transceiver.receiver.track()?.kind()}")
+                val kind = transceiver.receiver.track()?.kind()
+                Log.i(TAG, "Remote track added: $kind")
+                if (kind == "video") {
+                    remoteVideoTrackPresent = true
+                    UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"present"}""")
+                }
             }
 
             override fun onDataChannel(channel: DataChannel) {
@@ -176,6 +188,13 @@ class QuestVisionStreamManager(private val activity: Activity) {
 
         peerConnection?.addTrack(videoTrack, listOf(STREAM_ID))
         Log.i(TAG, "Video track added to PeerConnection")
+
+        val returnVideoInit = RtpTransceiver.RtpTransceiverInit(
+            RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
+        )
+        peerConnection?.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, returnVideoInit)
+        UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"requested"}""")
+        Log.i(TAG, "Return video transceiver requested (recvonly)")
 
         // Create data channel proactively as offerer so server can receive it
         createDataChannel()
