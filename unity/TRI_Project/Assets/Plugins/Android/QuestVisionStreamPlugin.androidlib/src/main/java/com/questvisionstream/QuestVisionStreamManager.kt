@@ -13,6 +13,7 @@ import com.questvisionstream.util.UnityBridge
 import com.questvisionstream.util.Channels
 import com.questvisionstream.util.PluginConfig
 import java.nio.ByteBuffer.wrap
+import java.util.ArrayList
 
 class QuestVisionStreamManager(private val activity: Activity) {
     private lateinit var peerConnectionFactory: PeerConnectionFactory
@@ -214,11 +215,13 @@ class QuestVisionStreamManager(private val activity: Activity) {
         val outboundSender = peerConnection?.addTrack(videoTrack, listOf(STREAM_ID))
         Log.i(TAG, "Video track added to PeerConnection")
         configureOutboundVideoSender(outboundSender)
+        preferH264ForVideoTransceivers()
 
         val returnVideoInit = RtpTransceiver.RtpTransceiverInit(
             RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
         )
         peerConnection?.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, returnVideoInit)
+        preferH264ForVideoTransceivers()
         UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"requested"}""")
         Log.i(TAG, "Return video transceiver requested (recvonly)")
 
@@ -449,6 +452,36 @@ class QuestVisionStreamManager(private val activity: Activity) {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to apply outbound quality profile", e)
+        }
+    }
+
+    private fun preferH264ForVideoTransceivers() {
+        val pc = peerConnection ?: return
+        try {
+            val capabilities = peerConnectionFactory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO)
+            val h264Codecs = capabilities.codecs.filter { codec ->
+                codec.mimeType.equals("video/H264", ignoreCase = true)
+            }
+            if (h264Codecs.isEmpty()) {
+                Log.w(TAG, "No H264 sender capabilities found")
+                return
+            }
+
+            val preferred = ArrayList<RtpCapabilities.CodecCapability>()
+            preferred.addAll(h264Codecs)
+            preferred.addAll(capabilities.codecs.filterNot { codec ->
+                codec.mimeType.equals("video/H264", ignoreCase = true)
+            })
+
+            pc.transceivers
+                .filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }
+                .forEach { transceiver ->
+                    transceiver.setCodecPreferences(preferred)
+                }
+
+            Log.i(TAG, "Applied H264 codec preference to ${pc.transceivers.count { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }} video transceivers")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to apply H264 codec preference", e)
         }
     }
 

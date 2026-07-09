@@ -37,8 +37,8 @@ namespace QuestVisionStream
         [Range(1,4)][SerializeField] private int sendEveryNFrame = 1;
         [Header("Quality Benchmark")]
         [SerializeField] private bool lockBenchmarkResolution = true;
-        [SerializeField] private int benchmarkMaxWidth = 640;
-        [SerializeField] private int benchmarkMaxHeight = 640;
+        [SerializeField] private int benchmarkMaxWidth = 960;
+        [SerializeField] private int benchmarkMaxHeight = 540;
         [SerializeField] private bool forceExactBenchmarkResolution = true;
         [SerializeField] private float resolutionRecheckDelaySeconds = 4f;
         [SerializeField] private ComputeShader rgbToYuvShader;

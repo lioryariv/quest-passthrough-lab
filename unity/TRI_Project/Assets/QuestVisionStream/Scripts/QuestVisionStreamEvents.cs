@@ -45,6 +45,7 @@ namespace QuestVisionStream
         private Text _statsText;
         private Canvas _comparisonCanvas;
         private Text _comparisonText;
+        private AspectRatioFitter _returnedFrameAspectFitter;
         private ServerMessage _lastVideoFrameMessage;
         private float _lastVideoFrameReceivedAt;
         private float _previousVideoFrameReceivedAt;
@@ -592,6 +593,8 @@ namespace QuestVisionStream
             var imageObject = new GameObject("ReturnedFrame");
             imageObject.transform.SetParent(transform, false);
             returnedFrameRawImage = imageObject.AddComponent<RawImage>();
+            _returnedFrameAspectFitter = imageObject.AddComponent<AspectRatioFitter>();
+            _returnedFrameAspectFitter.aspectMode = AspectRatioFitter.AspectMode.WidthControlsHeight;
             var rect = returnedFrameRawImage.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
@@ -719,6 +722,14 @@ namespace QuestVisionStream
             var imageRect = returnedFrameRawImage.rectTransform;
             imageRect.sizeDelta = new Vector2(panelWidthPixels, panelHeightPixels);
             imageRect.anchoredPosition = new Vector2(0f, showStatsOverlay ? -statsHeightPixels * 0.5f : 0f);
+            if (_returnedFrameAspectFitter == null && returnedFrameRawImage != null)
+            {
+                _returnedFrameAspectFitter = returnedFrameRawImage.GetComponent<AspectRatioFitter>();
+            }
+            if (_returnedFrameAspectFitter != null)
+            {
+                _returnedFrameAspectFitter.aspectRatio = aspect;
+            }
 
             if (_statsText != null)
             {

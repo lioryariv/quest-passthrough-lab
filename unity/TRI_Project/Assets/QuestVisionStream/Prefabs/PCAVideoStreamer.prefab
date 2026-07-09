@@ -57,8 +57,8 @@ MonoBehaviour:
   targetFps: 30
   sendEveryNFrame: 1
   lockBenchmarkResolution: 1
-  benchmarkMaxWidth: 640
-  benchmarkMaxHeight: 640
+  benchmarkMaxWidth: 960
+  benchmarkMaxHeight: 540
   forceExactBenchmarkResolution: 1
   resolutionRecheckDelaySeconds: 4
   rgbToYuvShader: {fileID: 7200000, guid: d411ec6977f604a85a2d3f546a8e2ac3, type: 3}

@@ -7,6 +7,7 @@ from aiortc import (
     RTCConfiguration,
     RTCIceServer,
     RTCDataChannel,
+    RTCRtpSender,
 )
 from aiortc.sdp import candidate_from_sdp, candidate_to_sdp
 from return_video_track import ProcessedReturnVideoTrack
@@ -23,6 +24,25 @@ class WebRTCServer:
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor
+
+    @staticmethod
+    def _prefer_h264_for_video(pc: RTCPeerConnection):
+        try:
+            video_codecs = RTCRtpSender.getCapabilities("video").codecs
+            preferred = [codec for codec in video_codecs if codec.mimeType.lower() == "video/h264"]
+            fallback = [codec for codec in video_codecs if codec.mimeType.lower() != "video/h264"]
+            ordered = preferred + fallback
+            if not preferred:
+                print("[WebRTC] No H264 codecs available in aiortc capabilities")
+                return
+
+            for transceiver in pc.getTransceivers():
+                kind = getattr(transceiver, "kind", None)
+                if kind == "video":
+                    transceiver.setCodecPreferences(ordered)
+            print(f"[WebRTC] Preferred H264 for {len([t for t in pc.getTransceivers() if getattr(t, 'kind', None) == 'video'])} video transceivers")
+        except Exception as e:
+            print(f"[WebRTC] Failed to prefer H264: {e}")
     
     async def handle_signaling(self, websocket):
         print("[WebRTC] Quest connected")
@@ -68,6 +88,19 @@ class WebRTCServer:
 
                 inbound_line = None
                 outbound_line = None
+                remote_inbound_line = None
+                selected_pair_line = None
+                local_candidates = {}
+                remote_candidates = {}
+
+                for stat in stats.values():
+                    stat_type = getattr(stat, "type", "")
+                    stat_id = getattr(stat, "id", None)
+                    if stat_type == "local-candidate" and stat_id:
+                        local_candidates[stat_id] = stat
+                    elif stat_type == "remote-candidate" and stat_id:
+                        remote_candidates[stat_id] = stat
+
                 for stat in stats.values():
                     stat_type = getattr(stat, "type", "")
                     kind = getattr(stat, "kind", "")
@@ -80,11 +113,47 @@ class WebRTCServer:
                         packets_sent = getattr(stat, "packetsSent", 0)
                         bytes_sent = getattr(stat, "bytesSent", 0)
                         outbound_line = f"[QualityBenchmark] webrtc-outbound sent={packets_sent} bytes={bytes_sent}"
+                    elif stat_type == "remote-inbound-rtp" and kind == "video":
+                        packets_lost = getattr(stat, "packetsLost", 0)
+                        jitter = getattr(stat, "jitter", 0.0)
+                        rtt = getattr(stat, "roundTripTime", None)
+                        fraction_lost = getattr(stat, "fractionLost", None)
+                        remote_inbound_line = (
+                            "[QualityBenchmark] webrtc-remote-inbound "
+                            f"lost={packets_lost} jitter={jitter} "
+                            f"rtt={rtt} fractionLost={fraction_lost}"
+                        )
+                    elif stat_type == "candidate-pair":
+                        nominated = getattr(stat, "nominated", False)
+                        state = getattr(stat, "state", "")
+                        selected = getattr(stat, "selected", False)
+                        if state == "succeeded" and (nominated or selected):
+                            local_id = getattr(stat, "localCandidateId", None)
+                            remote_id = getattr(stat, "remoteCandidateId", None)
+                            local = local_candidates.get(local_id)
+                            remote = remote_candidates.get(remote_id)
+                            local_type = getattr(local, "candidateType", "unknown") if local else "unknown"
+                            remote_type = getattr(remote, "candidateType", "unknown") if remote else "unknown"
+                            local_protocol = getattr(local, "protocol", "unknown") if local else "unknown"
+                            remote_protocol = getattr(remote, "protocol", "unknown") if remote else "unknown"
+                            current_rtt = getattr(stat, "currentRoundTripTime", None)
+                            available_outgoing = getattr(stat, "availableOutgoingBitrate", None)
+                            selected_pair_line = (
+                                "[QualityBenchmark] candidate-pair "
+                                f"local={local_type}/{local_protocol} "
+                                f"remote={remote_type}/{remote_protocol} "
+                                f"rtt={current_rtt} "
+                                f"availableOut={available_outgoing}"
+                            )
 
                 if inbound_line:
                     print(inbound_line)
                 if outbound_line:
                     print(outbound_line)
+                if remote_inbound_line:
+                    print(remote_inbound_line)
+                if selected_pair_line:
+                    print(selected_pair_line)
         
         @pc.on("track")
         async def on_track(track):
@@ -144,6 +213,7 @@ class WebRTCServer:
                     
                     offer = RTCSessionDescription(sdp=data["sdp"], type="offer")
                     await pc.setRemoteDescription(offer)
+                    self._prefer_h264_for_video(pc)
                     print(f"[WebRTC] Remote offer transceivers: {len(pc.getTransceivers())}")
                     for index, transceiver in enumerate(pc.getTransceivers()):
                         direction = getattr(transceiver, "direction", "unknown")

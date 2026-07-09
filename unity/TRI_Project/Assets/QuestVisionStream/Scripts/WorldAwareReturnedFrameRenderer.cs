@@ -111,7 +111,8 @@ namespace QuestVisionStream
             }
 
             var shouldRender = questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames &&
-                               questVisionStreamEvents.ReturnedFrameTexture != null;
+                               questVisionStreamEvents.ReturnedFrameTexture != null &&
+                               questVisionStreamEvents.RemoteVideoTrackState == "frames-active";
             EnsureSurface();
 
             if (_surfaceObject != null)
