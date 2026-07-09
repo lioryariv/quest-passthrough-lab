@@ -33,12 +33,12 @@ namespace QuestVisionStream
         [Header("Advanced Options")]
         [SerializeField] private bool useGPUCompute = true;
         [SerializeField] private bool usePixelDataMethod = true;
-        [Range(1,30)][SerializeField] private int targetFps = 30;
+        [Range(1,30)][SerializeField] private int targetFps = 15;
         [Range(1,4)][SerializeField] private int sendEveryNFrame = 1;
         [Header("Quality Benchmark")]
         [SerializeField] private bool lockBenchmarkResolution = true;
-        [SerializeField] private int benchmarkMaxWidth = 960;
-        [SerializeField] private int benchmarkMaxHeight = 540;
+        [SerializeField] private int benchmarkMaxWidth = 640;
+        [SerializeField] private int benchmarkMaxHeight = 360;
         [SerializeField] private bool forceExactBenchmarkResolution = true;
         [SerializeField] private float resolutionRecheckDelaySeconds = 4f;
         [SerializeField] private ComputeShader rgbToYuvShader;
@@ -197,8 +197,6 @@ namespace QuestVisionStream
                 QuestVisionStreamBridge.SetExternalTexture(texPtr, _blitTexture.width, _blitTexture.height);
             }
 
-            SetStatus("Creating WebRTC offer");
-            QuestVisionStreamBridge.CreateOffer();
             _isStreaming = true;
             SetStatus("Streaming active in Unity; waiting for peer connection");
             eventsProxy?.OnVideoStarted("");

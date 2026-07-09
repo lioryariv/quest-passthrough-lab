@@ -2,6 +2,10 @@
 
 Fresh project tracker for the current Quest passthrough objective set.
 
+Engineering attempt history, dead ends, and build-hygiene notes now live in:
+
+- `docs/engineering-tracker.md`
+
 This file replaces the older planning doc that focused too heavily on "native passthrough replacement" as if that were already a realistic implementation target. The point of this tracker is to stay tightly aligned with the PI asks and verify each claim with the current repo, not with assumptions.
 
 ## Main Goal

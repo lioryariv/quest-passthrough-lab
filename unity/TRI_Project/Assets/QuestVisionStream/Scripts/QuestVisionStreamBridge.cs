@@ -1,30 +1,64 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace QuestVisionStream
 {
     public static class QuestVisionStreamBridge
     {
-        private static readonly AndroidJavaObject Plugin;
+        private static AndroidJavaObject _plugin;
+        private static float _lastInitAttemptRealtime;
+        private static float _lastUnavailableLogRealtime;
+        private static string _lastInitFailure;
+        private static readonly HashSet<string> UnsupportedMethods = new HashSet<string>();
 
-        static QuestVisionStreamBridge()
+        private static bool EnsurePlugin()
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (_plugin != null)
+            {
+                return true;
+            }
+
+            var now = Time.realtimeSinceStartup;
+            if (_lastInitAttemptRealtime > 0f && (now - _lastInitAttemptRealtime) < 0.5f)
+            {
+                return false;
+            }
+
+            _lastInitAttemptRealtime = now;
+
             try
             {
                 Debug.Log("QuestVisionStreamBridge: acquiring Unity activity");
                 using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
                 var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
                 Debug.Log($"QuestVisionStreamBridge: activity acquired = {activity != null}");
-                Plugin = new AndroidJavaObject(
+
+                if (activity == null)
+                {
+                    _lastInitFailure = "UnityPlayer.currentActivity was null";
+                    return false;
+                }
+
+                _plugin = new AndroidJavaObject(
                     "com.questvisionstream.QuestVisionStreamManager",
                     activity
                 );
-                Debug.Log($"QuestVisionStreamBridge initialized: plugin created = {Plugin != null}");
+                _lastInitFailure = null;
+                Debug.Log($"QuestVisionStreamBridge initialized: plugin created = {_plugin != null}");
+                return _plugin != null;
             }
             catch (Exception e)
             {
+                _lastInitFailure = e.ToString();
                 Debug.LogError("QuestVisionStreamBridge init failed: " + e);
+                _plugin = null;
+                return false;
             }
+#else
+            return false;
+#endif
         }
 
         public static void ConnectToSignalingServer(string url)
@@ -107,6 +141,16 @@ namespace QuestVisionStream
             return CallPluginWithResult<byte[]>("consumeLatestRemoteVideoFrameRgba");
         }
 
+        public static string GetLatestDataChannelFrameInfo()
+        {
+            return CallPluginWithResult<string>("getLatestDataChannelFrameInfo") ?? string.Empty;
+        }
+
+        public static byte[] ConsumeLatestDataChannelFrameBytes()
+        {
+            return CallPluginWithResult<byte[]>("consumeLatestDataChannelFrameBytes");
+        }
+
         public static bool HasRemoteVideoTrack()
         {
             return CallPluginWithResult<bool>("hasRemoteVideoTrack");
@@ -139,39 +183,96 @@ namespace QuestVisionStream
 
         private static void CallPlugin(string methodName, params object[] args)
         {
-            if (Plugin == null)
+            if (UnsupportedMethods.Contains(methodName))
             {
-                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}");
+                return;
+            }
+
+            if (!EnsurePlugin())
+            {
+                LogPluginUnavailable(methodName);
                 return;
             }
 
             try
             {
                 Debug.Log($"QuestVisionStreamBridge: calling {methodName}");
-                Plugin.Call(methodName, args);
+                _plugin.Call(methodName, args);
             }
             catch (Exception e)
             {
+                if (HandleOptionalMethodFailure(methodName, e))
+                {
+                    return;
+                }
+
                 Debug.LogError($"QuestVisionStreamBridge: {methodName} failed: {e}");
+                _plugin = null;
             }
         }
 
         private static T CallPluginWithResult<T>(string methodName, params object[] args)
         {
-            if (Plugin == null)
+            if (UnsupportedMethods.Contains(methodName))
             {
-                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}");
+                return default;
+            }
+
+            if (!EnsurePlugin())
+            {
+                LogPluginUnavailable(methodName);
                 return default;
             }
 
             try
             {
-                return Plugin.Call<T>(methodName, args);
+                return _plugin.Call<T>(methodName, args);
             }
             catch (Exception e)
             {
+                if (HandleOptionalMethodFailure(methodName, e))
+                {
+                    return default;
+                }
+
                 Debug.LogError($"QuestVisionStreamBridge: {methodName} failed: {e}");
+                _plugin = null;
                 return default;
+            }
+        }
+
+        private static bool HandleOptionalMethodFailure(string methodName, Exception exception)
+        {
+            var message = exception?.ToString() ?? string.Empty;
+            if (!message.Contains("NoSuchMethod", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (UnsupportedMethods.Add(methodName))
+            {
+                Debug.LogWarning($"QuestVisionStreamBridge: Android plugin does not expose optional method {methodName}; continuing without it.");
+            }
+
+            return true;
+        }
+
+        private static void LogPluginUnavailable(string methodName)
+        {
+            var now = Time.realtimeSinceStartup;
+            if (_lastUnavailableLogRealtime > 0f && (now - _lastUnavailableLogRealtime) < 1f)
+            {
+                return;
+            }
+
+            _lastUnavailableLogRealtime = now;
+            if (string.IsNullOrWhiteSpace(_lastInitFailure))
+            {
+                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}");
+            }
+            else
+            {
+                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}. Last init failure: {_lastInitFailure}");
             }
         }
     }   

@@ -23,6 +23,7 @@ class VideoProcessor:
         return_format: str = "auto",
         send_data_channel_frames: bool = True,
         send_webrtc_frames: bool = True,
+        data_channel_frame_transport: str = "json-base64",
     ):
         self.processor = processor
         self.enable_display = enable_display
@@ -36,11 +37,13 @@ class VideoProcessor:
         self.return_format = return_format
         self.send_data_channel_frames = send_data_channel_frames
         self.send_webrtc_frames = send_webrtc_frames
+        self.data_channel_frame_transport = data_channel_frame_transport
 
         self.frame_count = 0
         self.last_fps_time = 0
         self.fps_frame_count = 0
         self.data_channel_sender: Optional[Callable[[Dict[str, Any]], None]] = None
+        self.data_channel_binary_sender: Optional[Callable[[bytes], None]] = None
         self.return_video_track = None
         self._last_inbound_resolution = None
         self._last_return_resolution = None
@@ -50,6 +53,9 @@ class VideoProcessor:
 
     def set_data_channel_sender(self, sender: Callable[[Dict[str, Any]], None]):
         self.data_channel_sender = sender
+
+    def set_data_channel_binary_sender(self, sender: Callable[[bytes], None]):
+        self.data_channel_binary_sender = sender
 
     def set_return_video_track(self, track):
         self.return_video_track = track
@@ -112,9 +118,11 @@ class VideoProcessor:
         mime = "image/png" if use_png else "image/jpeg"
         success, encoded = cv2.imencode(extension, resized, params)
         if not success:
-            return None, None, None
+            return None, None, None, None
 
-        return resized, base64.b64encode(encoded.tobytes()).decode("ascii"), mime
+        encoded_bytes = encoded.tobytes()
+        encoded_base64 = base64.b64encode(encoded_bytes).decode("ascii")
+        return resized, encoded_bytes, encoded_base64, mime
 
     def _prepare_return_image(self, img):
         return self._resize_for_return(img)
@@ -156,12 +164,41 @@ class VideoProcessor:
         ):
             return
 
-        resized, encoded, mime = self._encode_return_frame(result.image, result)
-        if encoded is None or resized is None or mime is None:
+        resized, encoded_bytes, encoded_base64, mime = self._encode_return_frame(result.image, result)
+        if encoded_base64 is None or encoded_bytes is None or resized is None or mime is None:
             return
 
         height, width = resized.shape[:2]
         metadata = result.metadata or {}
+        if self.data_channel_frame_transport == "binary":
+            payload = {
+                "type": "video_frame_binary_meta",
+                "frame": frame_index,
+                "width": int(width),
+                "height": int(height),
+                "mime": mime,
+                "encoding": "binary",
+                "payload_bytes": len(encoded_bytes),
+                "processor": metadata.get("processor", self.processor.name),
+                "processor_kind": metadata.get("kind", result.kind),
+                "processing_ms": metadata.get("processing_ms", 0.0),
+                "server_received_ms": metadata.get("server_received_ms", 0.0),
+                "server_sent_ms": metadata.get("server_sent_ms", 0.0),
+                "source_width": metadata.get("source_width", int(width)),
+                "source_height": metadata.get("source_height", int(height)),
+                "output_width": metadata.get("output_width", int(width)),
+                "output_height": metadata.get("output_height", int(height)),
+                "detections_count": metadata.get("detections_count", len(result.detections)),
+                "metadata": metadata,
+            }
+            self._send_payload(payload)
+            if self.data_channel_binary_sender is not None:
+                try:
+                    self.data_channel_binary_sender(encoded_bytes)
+                except Exception as e:
+                    print(f"[VideoProcessor] Failed to send binary frame payload: {e}")
+            return
+
         payload = {
             "type": "video_frame",
             "frame": frame_index,
@@ -169,7 +206,7 @@ class VideoProcessor:
             "height": int(height),
             "mime": mime,
             "encoding": "base64",
-            "payload_bytes": len(encoded),
+            "payload_bytes": len(encoded_base64),
             "processor": metadata.get("processor", self.processor.name),
             "processor_kind": metadata.get("kind", result.kind),
             "processing_ms": metadata.get("processing_ms", 0.0),
@@ -181,7 +218,7 @@ class VideoProcessor:
             "output_height": metadata.get("output_height", int(height)),
             "detections_count": metadata.get("detections_count", len(result.detections)),
             "metadata": metadata,
-            "data": encoded,
+            "data": encoded_base64,
         }
         self._send_payload(payload)
 

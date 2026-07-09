@@ -42,12 +42,15 @@ Current working server configuration:
 - Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
 - Python version: `3.10.x`
 - Laptop server launch for identity return-view testing: `python server.py --processor identity --return-mode frames --return-video-path webrtc`
+- Current stable benchmark target on Quest send path: `640x360 @ 15 FPS`
+- Laptop server launch for high-fidelity flat benchmark testing: `python server.py --processor identity --return-mode frames --return-video-path data --data-channel-frame-transport binary --return-format png --return-max-width 1280`
 - Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames --return-video-path webrtc --return-max-width 1280 --jpeg-quality 85`
 - Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both --return-video-path webrtc --return-max-width 1280 --jpeg-quality 85`
 - Unity receives returned video frames through `QuestVisionStreamEvents.OnServerMessage`
 - Bounding boxes only appear in the returned video when the server is running YOLO or another detector that draws onto the frame
 - `--return-mode frames` suppresses the separate detections JSON payload
 - `--return-mode both` sends both the returned frame and the detections JSON payload
+- `--data-channel-frame-transport binary` sends returned frame bytes directly over the data channel instead of base64 JSON, which is useful for flat-view quality benchmarking
 
 If you only see passthrough video in Unity, verify:
 
@@ -77,6 +80,8 @@ If you only see passthrough video in Unity, verify:
   - `docs/tri-questvisionstream-runbook.md`
 - Current PI tracker:
   - `docs/pi-objectives-tracker.md`
+- Current engineering tracker:
+  - `docs/engineering-tracker.md`
 - Integration / architecture notes:
   - `docs/questvisionstream-integration.md`
 - Historical Quest setup doc:

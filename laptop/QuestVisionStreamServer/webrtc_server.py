@@ -60,10 +60,15 @@ class WebRTCServer:
         )
         pc = RTCPeerConnection(configuration=config)
         self.pcs.add(pc)
-        return_video_track = ProcessedReturnVideoTrack()
-        self.video_processor.set_return_video_track(return_video_track)
-        pc.addTrack(return_video_track)
-        print("[WebRTC] Added processed return video track")
+        return_video_track = None
+        if self.video_processor.send_webrtc_frames:
+            return_video_track = ProcessedReturnVideoTrack()
+            self.video_processor.set_return_video_track(return_video_track)
+            pc.addTrack(return_video_track)
+            print("[WebRTC] Added processed return video track")
+        else:
+            self.video_processor.set_return_video_track(None)
+            print("[WebRTC] Return video track disabled for this run")
         
         offer_received = False
         video_task = None

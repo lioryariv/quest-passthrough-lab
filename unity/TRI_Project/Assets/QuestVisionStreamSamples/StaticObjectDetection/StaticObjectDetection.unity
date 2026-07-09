@@ -1680,7 +1680,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _monoscopic: 0
   _sharpenType: 0
-  _enableDynamicResolution: 0
+  _enableDynamicResolution: 1
   minDynamicResolutionScale: 1
   maxDynamicResolutionScale: 1
   quest2MinDynamicResolutionScale: 0.7
@@ -1730,7 +1730,7 @@ MonoBehaviour:
   requestBodyTrackingPermissionOnStartup: 0
   requestFaceTrackingPermissionOnStartup: 0
   requestEyeTrackingPermissionOnStartup: 0
-  requestScenePermissionOnStartup: 0
+  requestScenePermissionOnStartup: 1
   requestRecordAudioPermissionOnStartup: 0
   _localDimming: 1
   _trackingOriginType: 1
@@ -1905,8 +1905,8 @@ MonoBehaviour:
   gridColumns: 28
   gridRows: 20
   fallbackDepthMeters: 2
-  fullViewShellRadiusMeters: 1.4
-  fullViewFovScale: 2.1
+  fullViewShellRadiusMeters: 1.15
+  fullViewFovScale: 1
   useEnvironmentRaycast: 1
   invertYAxisForCameraRay: 1
   rebuildEveryNFrames: 3
@@ -1918,7 +1918,7 @@ MonoBehaviour:
   depthSampleColumns: 3
   depthSampleRows: 3
   minEnvironmentHits: 8
-  followHeadPose: 1
+  followHeadPose: 0
   usePerVertexEnvironmentRaycast: 1
   enableDepthWarpOnFullViewShell: 1
   hideNativePassthroughInReplacementMode: 1

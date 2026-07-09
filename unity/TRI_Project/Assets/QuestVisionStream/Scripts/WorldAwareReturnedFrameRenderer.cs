@@ -38,7 +38,7 @@ namespace QuestVisionStream
         [SerializeField] private int depthSampleColumns = 3;
         [SerializeField] private int depthSampleRows = 3;
         [SerializeField] private int minEnvironmentHits = 3;
-        [SerializeField] private bool followHeadPose = true;
+        [SerializeField] private bool followHeadPose = false;
         [SerializeField] private bool usePerVertexEnvironmentRaycast = true;
         [SerializeField] private bool enableDepthWarpOnFullViewShell = true;
         [SerializeField] private bool hideNativePassthroughInReplacementMode = true;
@@ -56,6 +56,7 @@ namespace QuestVisionStream
         [SerializeField] private float debugWireWidthMeters = 0.006f;
 
         public string LastProjectionMode { get; private set; } = "not-ready";
+        public string LastPoseMode { get; private set; } = "not-ready";
 
         private GameObject _surfaceObject;
         private Mesh _surfaceMesh;
@@ -370,10 +371,14 @@ namespace QuestVisionStream
             }
 
             var shellPose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
+            LastPoseMode = "passthrough-camera";
+
+            // The passthrough camera pose already tracks the user's live head pose through
+            // Meta's camera extrinsics. Replacing it with Camera.main breaks camera-correct
+            // reprojection and makes the result read like a custom shell or zoomed panel.
             if (_mainCamera != null && followHeadPose)
             {
-                shellPose.position = _mainCamera.transform.position;
-                shellPose.rotation = _mainCamera.transform.rotation;
+                LastPoseMode = "passthrough-camera-live";
             }
 
             var radius = Mathf.Max(0.2f, fullViewShellRadiusMeters);
@@ -597,6 +602,7 @@ namespace QuestVisionStream
             _statusText.text =
                 "World-aware mode\n" +
                 $"Projection: {LastProjectionMode}\n" +
+                $"Pose source: {LastPoseMode}\n" +
                 projectionDetails +
                 $"Remote track: {remoteTrackState}\n" +
                 $"Mesh grid: {meshSize}\n" +

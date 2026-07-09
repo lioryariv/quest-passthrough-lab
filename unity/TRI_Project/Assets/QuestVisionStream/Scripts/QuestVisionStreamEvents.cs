@@ -15,6 +15,13 @@ namespace QuestVisionStream
             WorldAwareReturnedFrames
         }
 
+        public enum ReturnedFrameTransportMode
+        {
+            AutoPreferWebRtc,
+            WebRtcOnly,
+            DataChannelOnly
+        }
+
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
         public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
@@ -36,9 +43,11 @@ namespace QuestVisionStream
         [SerializeField] private float returnedFrameWidthMeters = 1.2f;
         [SerializeField] private float returnedFrameVerticalOffsetMeters = 0f;
         [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
+        [SerializeField] private ReturnedFrameTransportMode returnedFrameTransportMode = ReturnedFrameTransportMode.WebRtcOnly;
         [SerializeField] private bool preferRemoteWebRtcFrames = true;
         [SerializeField] private float remoteTrackStartupTimeoutSeconds = 2.5f;
-        [SerializeField] private bool pointSampleFlatBenchmark = true;
+        [SerializeField] private bool pointSampleFlatBenchmark = false;
+        [SerializeField] private int maxRemoteFrameApplyFps = 30;
 
         private Texture2D _returnedFrameTexture;
         private Canvas _createdCanvas;
@@ -68,6 +77,9 @@ namespace QuestVisionStream
         private string _benchmarkFailureReason = "none";
         private int _lastRemoteByteCount;
         private string _lastBenchmarkLogLine;
+        private float _lastRemoteFrameAppliedAt;
+        private float _smoothedVideoFramesPerSecond;
+        private int _lastBinaryFrameIndex = -1;
 
         public void OnPeerConnectionStarted(string _)
         {
@@ -137,6 +149,7 @@ namespace QuestVisionStream
                 }
             }
 
+            TryUpdateDataChannelBinaryFrame();
             TryUpdateRemoteVideoFrame();
             UpdateRemoteTrackWatchdog();
             UpdateStatsText();
@@ -259,6 +272,11 @@ namespace QuestVisionStream
                         }
                     }
                     break;
+                case "video_frame_binary_meta":
+                    LastEventMessage = $"Binary video frame announced ({payload.width}x{payload.height})";
+                    Debug.Log($"QuestVisionStreamEvents: binary returned frame metadata received ({payload.width}x{payload.height})");
+                    _lastVideoFrameMessage = payload;
+                    break;
                 case "processor_metadata":
                     LastEventMessage = "Processor metadata received";
                     Debug.Log("QuestVisionStreamEvents: processor metadata received");
@@ -354,9 +372,49 @@ namespace QuestVisionStream
             ApplyDisplayModeState();
         }
 
+        private void DisplayEncodedFrame(byte[] frameBytes, int width, int height)
+        {
+            if (displayMode == DisplayMode.MetadataOnly)
+            {
+                return;
+            }
+
+            if (frameBytes == null || frameBytes.Length == 0)
+            {
+                return;
+            }
+
+            EnsureReturnedFrameTarget();
+            if (returnedFrameRawImage == null)
+            {
+                return;
+            }
+
+            EnsureReturnedFrameTexture(width, height);
+            if (!_returnedFrameTexture.LoadImage(frameBytes, false))
+            {
+                Debug.LogWarning("QuestVisionStreamEvents: encoded frame image decode failed");
+                return;
+            }
+
+            _returnedFrameTexture.wrapMode = TextureWrapMode.Clamp;
+            _returnedFrameTexture.filterMode = GetReturnedTextureFilterMode();
+            _returnedFrameTexture.anisoLevel = 8;
+            returnedFrameRawImage.texture = _returnedFrameTexture;
+            returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+            _hasDisplayedReturnedFrame = true;
+            UpdateReturnedFrameLayout(width, height);
+            ApplyDisplayModeState();
+        }
+
         private bool ShouldUseRemoteVideoFrames()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+            if (returnedFrameTransportMode == ReturnedFrameTransportMode.DataChannelOnly)
+            {
+                return false;
+            }
+
             return preferRemoteWebRtcFrames &&
                    _remoteVideoTrackState == "frames-active";
 #else
@@ -367,6 +425,11 @@ namespace QuestVisionStream
         private bool ShouldPollRemoteVideoFrames()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+            if (returnedFrameTransportMode == ReturnedFrameTransportMode.DataChannelOnly)
+            {
+                return false;
+            }
+
             if (!preferRemoteWebRtcFrames)
             {
                 return false;
@@ -379,11 +442,40 @@ namespace QuestVisionStream
 #endif
         }
 
+        private bool ShouldPollDataChannelBinaryFrames()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (returnedFrameTransportMode == ReturnedFrameTransportMode.WebRtcOnly)
+            {
+                return false;
+            }
+
+            if (returnedFrameTransportMode == ReturnedFrameTransportMode.AutoPreferWebRtc &&
+                ShouldUseRemoteVideoFrames())
+            {
+                return false;
+            }
+
+            return true;
+#else
+            return false;
+#endif
+        }
+
         private void TryUpdateRemoteVideoFrame()
         {
             if (!ShouldPollRemoteVideoFrames())
             {
                 return;
+            }
+
+            if (maxRemoteFrameApplyFps > 0)
+            {
+                var minInterval = 1f / Mathf.Max(1, maxRemoteFrameApplyFps);
+                if (_lastRemoteFrameAppliedAt > 0f && (Time.unscaledTime - _lastRemoteFrameAppliedAt) < minInterval)
+                {
+                    return;
+                }
             }
 
             if (TryUpdateRemoteVideoFrameViaInfoJson())
@@ -465,10 +557,57 @@ namespace QuestVisionStream
             _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
             _lastVideoFrameReceivedAt = Time.unscaledTime;
             _videoFramesSeen++;
+            _lastRemoteFrameAppliedAt = _lastVideoFrameReceivedAt;
             _returnedFrameSource = "webrtc-track";
             _remoteVideoTrackState = "frames-active";
             LastEventMessage = $"Remote video frame received ({info.width}x{info.height})";
             return true;
+        }
+
+        private void TryUpdateDataChannelBinaryFrame()
+        {
+            if (!ShouldPollDataChannelBinaryFrames())
+            {
+                return;
+            }
+
+            var infoJson = QuestVisionStreamBridge.GetLatestDataChannelFrameInfo();
+            if (string.IsNullOrWhiteSpace(infoJson))
+            {
+                return;
+            }
+
+            DataChannelFrameInfo info;
+            try
+            {
+                info = JsonUtility.FromJson<DataChannelFrameInfo>(infoJson);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"QuestVisionStreamEvents: failed to parse data-channel frame info: {e.Message}");
+                return;
+            }
+
+            if (info == null || !info.hasFrame || info.frame <= _lastBinaryFrameIndex || info.width <= 0 || info.height <= 0)
+            {
+                return;
+            }
+
+            var encodedBytes = QuestVisionStreamBridge.ConsumeLatestDataChannelFrameBytes();
+            if (encodedBytes == null || encodedBytes.Length == 0)
+            {
+                return;
+            }
+
+            DisplayEncodedFrame(encodedBytes, info.width, info.height);
+            _lastBinaryFrameIndex = info.frame;
+            _lastRemoteByteCount = encodedBytes.Length;
+            _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
+            _lastVideoFrameReceivedAt = Time.unscaledTime;
+            _videoFramesSeen++;
+            _lastRemoteFrameAppliedAt = _lastVideoFrameReceivedAt;
+            _returnedFrameSource = "data-channel-binary";
+            LastEventMessage = $"Binary data-channel frame received ({info.width}x{info.height})";
         }
 
         private void TryUpdateRemoteVideoFrameViaLegacyApi()
@@ -514,6 +653,7 @@ namespace QuestVisionStream
             _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
             _lastVideoFrameReceivedAt = Time.unscaledTime;
             _videoFramesSeen++;
+            _lastRemoteFrameAppliedAt = _lastVideoFrameReceivedAt;
             _returnedFrameSource = "webrtc-track";
             _remoteVideoTrackState = "frames-active";
             LastEventMessage = $"Remote video frame received ({width}x{height})";
@@ -787,7 +927,13 @@ namespace QuestVisionStream
                 var delta = _lastVideoFrameReceivedAt - _previousVideoFrameReceivedAt;
                 if (delta > 0.0001f)
                 {
-                    _videoFramesPerSecond = 1f / delta;
+                    var instantaneousFps = 1f / delta;
+                    _smoothedVideoFramesPerSecond = _smoothedVideoFramesPerSecond <= 0f
+                        ? instantaneousFps
+                        : Mathf.Lerp(_smoothedVideoFramesPerSecond, instantaneousFps, 0.2f);
+                    _videoFramesPerSecond = maxRemoteFrameApplyFps > 0
+                        ? Mathf.Min(_smoothedVideoFramesPerSecond, maxRemoteFrameApplyFps)
+                        : _smoothedVideoFramesPerSecond;
                 }
             }
 
@@ -814,6 +960,31 @@ namespace QuestVisionStream
                 : $"{_returnedFrameTexture.width}x{_returnedFrameTexture.height}";
             var filterLabel = GetReturnedTextureFilterMode() == FilterMode.Point ? "point" : "bilinear";
             var benchmarkState = _benchmarkUnstable ? $"unstable ({_benchmarkFailureReason})" : "stable";
+            var remoteBufferKind = "n/a";
+            var remoteBufferClass = "n/a";
+            var remoteTextureType = "n/a";
+            var remoteTextureId = -1;
+            if (_returnedFrameSource == "webrtc-track")
+            {
+                var remoteInfoJson = QuestVisionStreamBridge.GetLatestRemoteVideoFrameInfo();
+                if (!string.IsNullOrWhiteSpace(remoteInfoJson))
+                {
+                    try
+                    {
+                        var remoteInfo = JsonUtility.FromJson<RemoteVideoFrameInfo>(remoteInfoJson);
+                        if (remoteInfo != null)
+                        {
+                            remoteBufferKind = string.IsNullOrWhiteSpace(remoteInfo.bufferKind) ? "unknown" : remoteInfo.bufferKind;
+                            remoteBufferClass = string.IsNullOrWhiteSpace(remoteInfo.bufferClass) ? "unknown" : remoteInfo.bufferClass;
+                            remoteTextureType = string.IsNullOrWhiteSpace(remoteInfo.textureType) ? "none" : remoteInfo.textureType;
+                            remoteTextureId = remoteInfo.textureId;
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
             _statsText.text =
                 $"Mode: {displayMode}\n" +
                 $"Processor: {processor} ({processorKind})\n" +
@@ -823,6 +994,8 @@ namespace QuestVisionStream
                 $"Return path: {_returnedFrameSource}\n" +
                 $"Format: {mime} | Payload: {payloadKb:F0} KB | Filter: {filterLabel}\n" +
                 $"Remote track: {_remoteVideoTrackState} | Remote bytes: {_lastRemoteByteCount}\n" +
+                $"Remote buffer: {remoteBufferKind} | Buffer class: {remoteBufferClass}\n" +
+                $"Texture: {remoteTextureType} #{remoteTextureId}\n" +
                 $"Track restarts: {_remoteTrackRestartCount} | Resolution changes: {_remoteResolutionChangeCount} | Bad frames: {_remoteBadFrameCount}\n" +
                 $"Rejected send frames: {_androidRejectedFrameCount} | Benchmark: {benchmarkState}\n" +
                 $"Target FPS: {PCAVideoStreamer.CurrentTargetFps} | Send every: {PCAVideoStreamer.CurrentSendEveryNFrame}\n" +
@@ -897,7 +1070,7 @@ namespace QuestVisionStream
 
         private void UpdateRemoteTrackWatchdog()
         {
-            if (!preferRemoteWebRtcFrames)
+            if (returnedFrameTransportMode == ReturnedFrameTransportMode.DataChannelOnly || !preferRemoteWebRtcFrames)
             {
                 return;
             }
@@ -931,6 +1104,7 @@ namespace QuestVisionStream
             }
 
             return _returnedFrameSource == "data-channel" ||
+                   _returnedFrameSource == "data-channel-binary" ||
                    _returnedFrameSource == "webrtc-track";
         }
 
@@ -1035,12 +1209,27 @@ namespace QuestVisionStream
             public long timestampNs;
             public bool hasFrame;
             public int byteCount;
+            public string bufferKind;
+            public string bufferClass;
+            public int textureId;
+            public string textureType;
             public int badFrameCount;
             public int resolutionChangeCount;
             public int trackRestartCount;
             public bool firstFrameAfterReconnect;
             public bool firstFrameAfterTrackRestart;
             public bool firstFrameAfterResolutionChange;
+        }
+
+        [Serializable]
+        private class DataChannelFrameInfo
+        {
+            public int frame;
+            public int width;
+            public int height;
+            public string mime;
+            public int byteCount;
+            public bool hasFrame;
         }
 
         [Serializable]

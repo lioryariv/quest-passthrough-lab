@@ -1,0 +1,348 @@
+# Engineering Tracker
+
+Durable engineering log for implementation attempts, dead ends, and long-term fixes.
+
+Use this file to avoid repeating loops. If we try something significant, it should get one short entry here with:
+
+- what we changed
+- why we tried it
+- what happened
+- whether to keep, revisit later, or avoid
+
+## Current stable baseline
+
+As of July 9, 2026:
+
+- Quest send path is locked to `640x360 @ 15 FPS`
+- preferred benchmark mode is `flat return view`
+- preferred active return path is `WebRTC return video track`
+- current signaling tunnel in active testing has been `wss://d531-50-147-174-194.ngrok-free.app`
+
+Why this baseline exists:
+
+- `640x360` has been noticeably more stable than `960x540`
+- `960x540` has repeatedly increased lag and caused resolution drift / instability
+- `flat return view` is the cleanest benchmark for image quality before reprojection
+
+## Long-term guardrails
+
+### Android plugin source of truth
+
+Keep exactly one source of truth for the Quest Android plugin:
+
+- Kotlin source in `unity/TRI_Project/Assets/Plugins/Android/QuestVisionStreamPlugin.androidlib/src/main/java/`
+
+Do not rely on a bundled prebuilt plugin JAR in normal development.
+
+Reason:
+
+- stale packaged JARs and staged Gradle outputs caused repeated confusion where headset builds did not reflect current Kotlin source edits
+
+Current repo fix:
+
+- old plugin JARs were removed from `QuestVisionStreamPlugin.androidlib/libs/`
+- cleanup helper added:
+  - `tools/clean_android_plugin_state.sh`
+
+Use before a Unity Android rebuild after Kotlin changes:
+
+```bash
+zsh tools/clean_android_plugin_state.sh
+```
+
+### What counts as a trustworthy test
+
+A test run is only trustworthy if all of the following are true:
+
+- server is confirmed running on port `3000`
+- ngrok tunnel is alive and Unity is using the current `wss://...` URL
+- headset overlay reaches:
+  - `Remote track: frames-active`
+- displayed resolution does not drift mid-run unless intentionally changed
+
+If the overlay shows:
+
+- `Remote track: unknown`
+- `Remote buffer: n/a`
+- `Texture: n/a`
+
+then that run should not be used to draw conclusions about the return pipeline.
+
+### Headset focus / worn-state guardrail
+
+If the Quest app is launched while the headset is off-head, or it loses focus right after launch, the test is invalid.
+
+What this looks like:
+
+- overlay appears frozen or disconnected
+- `Remote track` stays empty / `unknown`
+- thumbstick toggle appears dead
+- laptop server sees no incoming connection
+- Android logs show:
+  - `HasFocus = 0`
+  - `APP_CMD_TERM_WINDOW`
+  - `APP_CMD_STOP`
+  - mixed-reality services reporting screen / passthrough / depth as off or paused
+
+Interpretation:
+
+- this is not evidence that signaling is broken
+- it means the Quest app never stayed foregrounded long enough to bring up passthrough + WebRTC
+
+## Attempt log
+
+### 1. World-aware shell / reprojection tuning
+
+What we tried:
+
+- built a world-aware returned-frame shell
+- used passthrough camera intrinsics
+- used environment raycasts / depth-warp blending
+- tuned shell radius, FOV scale, and grid density
+
+Why:
+
+- to get closer to a camera-correct returned view instead of a simple front panel
+
+What happened:
+
+- it improved coverage compared with a flat panel
+- but it still read like a custom rendered surface rather than true direct passthrough
+- it often felt zoomed / cropped
+
+Important finding:
+
+- one real bug was found where the shell used passthrough intrinsics but replaced passthrough camera pose with `Camera.main` pose
+- that was corrected, but the result still did not become equivalent to direct mode
+
+Status:
+
+- keep as a secondary experiment path
+- do not use it as the primary quality benchmark
+
+### 2. Data-channel JSON returned frames
+
+What we tried:
+
+- returned full frames through JSON messages with base64-encoded JPEG / PNG payloads
+
+Why:
+
+- simple bring-up path
+
+What happened:
+
+- worked functionally
+- clearly inefficient due to:
+  - base64 inflation
+  - JSON parsing overhead
+  - decode into Unity `Texture2D`
+
+Status:
+
+- useful only as an early functional path
+- avoid as the main quality path
+
+### 3. Data-channel binary returned frames
+
+What we tried:
+
+- returned raw PNG / JPEG bytes over the data channel without base64 wrapping
+
+Why:
+
+- isolate whether WebRTC return-track decode was the main reason for poor image quality
+
+What happened:
+
+- did not produce a meaningful quality improvement over the WebRTC return-track path
+
+Important finding:
+
+- this suggests the quality loss is not explained only by base64/JSON overhead or only by the WebRTC return-track decode path
+
+Status:
+
+- useful as a diagnostic result
+- not the main return path
+
+### 4. WebRTC return video track
+
+What we tried:
+
+- added a true returned WebRTC video track from laptop to Quest
+
+Why:
+
+- lower overhead and more natural video transport than per-frame JSON/data payloads
+
+What happened:
+
+- functional
+- still not enough by itself to match direct passthrough quality
+
+Important finding:
+
+- the Quest-side receive path still does:
+  - WebRTC decode
+  - `toI420()`
+  - Kotlin per-pixel RGBA conversion
+  - Unity `Texture2D` upload
+
+This is still a heavy CPU-copy path.
+
+Status:
+
+- keep as the main return path
+- main future work is reducing / replacing the Quest-side CPU conversion path
+
+### 5. Higher return resolutions
+
+What we tried:
+
+- pushed benchmark modes around `960x540`, `1280` return width, and higher bitrate settings
+
+Why:
+
+- expected sharper returned image
+
+What happened:
+
+- `960x540` often increased lag materially
+- more quality pressure frequently produced worse overall usability
+- stability and latency were usually better at `640x360`
+
+Status:
+
+- avoid using `960x540` as the default benchmark right now
+- treat `640x360 @ 15 FPS` as the baseline until a deeper pipeline improvement lands
+
+### 6. Decoder texture diagnostics
+
+What we tried:
+
+- added overlay diagnostics for:
+  - remote buffer kind
+  - buffer class
+  - texture id / texture type
+
+Why:
+
+- determine whether Android WebRTC is already giving texture-backed frames internally
+
+What happened:
+
+- some runs showed `unknown` / `n/a`
+- at least one of those runs was contaminated by stale Android plugin build outputs
+
+Status:
+
+- rerun only after plugin cleanup + fresh Unity Android rebuild
+- do not draw conclusions from stale-build runs
+
+### 7. July 9 connection audit
+
+What we checked:
+
+- laptop server was listening on port `3000`
+- ngrok tunnel was alive at `https://d531-50-147-174-194.ngrok-free.app`
+- scene override URL already pointed to that tunnel
+- prefab URL was stale and has now been synced
+
+What happened:
+
+- a clean Android relaunch showed the Quest app losing focus immediately
+- the log sequence included:
+  - `HasFocus = 0`
+  - `APP_CMD_TERM_WINDOW`
+  - `APP_CMD_STOP`
+- system MR logs reported screen / passthrough / depth as off or paused
+- no QuestVisionStream connection ever reached the laptop server during that run
+
+Conclusion:
+
+- the latest "nothing connected / toggle does nothing" symptom is consistent with an invalid paused-app run, not a confirmed laptop-server outage
+
+Status:
+
+- keep server/tunnel as-is
+- next trustworthy test must be done while wearing the headset and keeping the app foregrounded
+
+### 8. July 9 bridge init retry hardening
+
+What we changed:
+
+- changed `QuestVisionStreamBridge` from one-shot static plugin construction to lazy initialization with retry
+- added throttled diagnostics so bridge failures report the last init error instead of only repeating `plugin unavailable`
+
+Why:
+
+- logs showed the app could stay foregrounded and start streaming logic, but the Android bridge still remained null
+- the old bridge only tried to create the plugin once; if `UnityPlayer.currentActivity` or plugin startup was not ready at that instant, the whole session stayed broken
+
+What happened:
+
+- this does not yet prove the runtime issue is solved
+- it gives the next rebuild a real chance to recover after focus returns and should expose the actual init failure if it still cannot build the plugin object
+
+Status:
+
+- keep
+- next rebuild/run should be judged by whether `QuestVisionStreamBridge initialized` appears and whether `plugin unavailable` disappears
+
+### 9. July 9 Android runtime class packaging fix
+
+What we found:
+
+- the app stayed focused
+- the bridge retry logic exposed the real failure:
+  - `java.lang.ClassNotFoundException: com.questvisionstream.QuestVisionStreamManager`
+- Unity's staged Gradle build did compile `QuestVisionStreamManager.class`
+- but the final installed APK still did not contain that class at runtime
+
+What we changed:
+
+- restored a real runtime JAR to:
+  - `unity/TRI_Project/Assets/Plugins/Android/QuestVisionStreamPlugin.androidlib/libs/questvisionstream-plugin.jar`
+- source of that JAR:
+  - extracted `classes.jar` from the staged built AAR:
+    - `build/outputs/aar/questvisionstream-plugin-release.aar`
+
+Why:
+
+- the previous empty / missing runtime JAR state is consistent with the exact runtime `ClassNotFoundException`
+
+Status:
+
+- keep for the next rebuild test
+- if the next build still reports class-not-found, the next step is to inspect Unity's final APK packaging path rather than the bridge logic
+
+## Known loop-prevention notes
+
+- Do not conclude anything from a run where the remote track never becomes active.
+- Do not trust Android plugin behavior after Kotlin edits unless a fresh Android rebuild happened after `tools/clean_android_plugin_state.sh`.
+- Do not switch multiple major variables at once when comparing quality.
+- Use `flat return view` first, then only move to `world-aware` after flat behavior is understood.
+- Treat “it still looks bad” as needing exact overlay state, not just a visual impression.
+
+## Open issues
+
+- We still need a trustworthy answer on whether the returned WebRTC frames can be exposed to Unity through a GPU-backed texture bridge.
+- We still need one clean decoder-texture diagnostic run after the Android plugin stale-build issue is fully cleared.
+- We still need to answer stereo availability and depth availability separately from image-quality tuning.
+
+## Next recommended steps
+
+1. Fresh Unity Android rebuild after plugin cleanup.
+2. Clean flat return test with:
+   - `640x360 @ 15 FPS`
+   - `processor = identity`
+   - `return-video-path = webrtc`
+3. Record:
+   - remote track state
+   - remote buffer
+   - buffer class
+   - texture id / type
+4. Only after that decide whether the next implementation step is:
+   - GPU/external-texture bridge work
+   - or a more efficient CPU fallback path

@@ -55,6 +55,7 @@ Useful first-pass test variants:
 
 ```bash
 python3 server.py --processor identity --return-mode frames --return-max-width 1280 --jpeg-quality 85
+python3 server.py --processor identity --return-mode frames --return-video-path data --data-channel-frame-transport binary --return-format png --return-max-width 1280
 python3 server.py --processor edge --return-mode frames --return-max-width 1280 --jpeg-quality 85
 python3 server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85
 ```
@@ -67,6 +68,7 @@ Expected behavior:
 - `--return-mode frames` returns only video frames, not separate detections JSON
 - `--return-mode both` returns video frames plus detections JSON
 - `--return-mode labels` returns detections JSON without returned video frames
+- `--data-channel-frame-transport binary` sends PNG/JPEG bytes directly over the data channel rather than wrapping them in base64 JSON
 
 Important Unity-side detail:
 
@@ -140,6 +142,12 @@ Relevant files:
 
 If ngrok changes, rebuild after updating the URL.
 
+Current active test URL:
+
+```text
+wss://d531-50-147-174-194.ngrok-free.app
+```
+
 The value stored in the prefab should be the secure public host, for example:
 
 ```text
@@ -155,6 +163,11 @@ wss://70e1-50-147-174-194.ngrok-free.app
 4. Use `Build And Run`.
 5. Put the headset on and keep the app focused.
 
+Important:
+
+- if the headset is off-head, or the app immediately loses focus, the Quest app can pause before passthrough / WebRTC starts
+- in that state the overlay can look disconnected, `Remote track` can stay empty, and the thumbstick toggle can appear non-responsive even though the laptop server is fine
+
 ## What to check if it looks broken
 
 ### 1. Only passthrough camera view, no stream behavior
@@ -164,6 +177,7 @@ Check:
 - the signaling URL is the current live `wss://...` URL
 - laptop server is running
 - ngrok is still alive
+- the headset is being worn and the app is still foregrounded
 
 ### 2. Stuck waiting for passthrough camera
 

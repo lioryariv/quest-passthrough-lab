@@ -37,6 +37,10 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private var latestRemoteVideoTimestampNs: Long = 0L
     private var remoteVideoFrameCounter: Long = 0
     private var remoteVideoTrackSink: VideoSink? = null
+    private var latestRemoteVideoBufferKind = "unknown"
+    private var latestRemoteVideoBufferClass = "unknown"
+    private var latestRemoteVideoTextureId = -1
+    private var latestRemoteVideoTextureType = "none"
     private var hasReportedRemoteFrame = false
     private var remoteTrackRestartCount = 0
     private var lastRemoteTrackWidth = 0
@@ -46,6 +50,17 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private var firstFrameAfterReconnect = false
     private var firstFrameAfterTrackRestart = false
     private var firstFrameAfterResolutionChange = false
+    private val dataChannelFrameLock = Any()
+    private var latestDataChannelFrameData: ByteArray? = null
+    private var latestDataChannelFrameWidth = 0
+    private var latestDataChannelFrameHeight = 0
+    private var latestDataChannelFrameMime = ""
+    private var latestDataChannelFrameIndex: Long = -1
+    private var latestDataChannelFrameByteCount = 0
+    private var pendingBinaryFrameWidth = 0
+    private var pendingBinaryFrameHeight = 0
+    private var pendingBinaryFrameMime = ""
+    private var pendingBinaryFrameIndex: Long = -1
 
     private var unityCallbackGameObject: String = "QuestVisionStreamReceiver"
     private var unityCallbackMethod: String = "OnDetections"
@@ -295,6 +310,10 @@ class QuestVisionStreamManager(private val activity: Activity) {
                 put("hasFrame", latestRemoteVideoFrameData != null)
                 put("format", "rgba")
                 put("byteCount", latestRemoteVideoFrameData?.size ?: 0)
+                put("bufferKind", latestRemoteVideoBufferKind)
+                put("bufferClass", latestRemoteVideoBufferClass)
+                put("textureId", latestRemoteVideoTextureId)
+                put("textureType", latestRemoteVideoTextureType)
                 put("badFrameCount", remoteBadFrameCount)
                 put("resolutionChangeCount", remoteResolutionChangeCount)
                 put("trackRestartCount", remoteTrackRestartCount)
@@ -319,6 +338,25 @@ class QuestVisionStreamManager(private val activity: Activity) {
     fun consumeLatestRemoteVideoFrameRgba(): ByteArray? {
         synchronized(remoteVideoFrameLock) {
             return latestRemoteVideoFrameData
+        }
+    }
+
+    fun getLatestDataChannelFrameInfo(): String {
+        synchronized(dataChannelFrameLock) {
+            return JSONObject().apply {
+                put("frame", latestDataChannelFrameIndex)
+                put("width", latestDataChannelFrameWidth)
+                put("height", latestDataChannelFrameHeight)
+                put("mime", latestDataChannelFrameMime)
+                put("byteCount", latestDataChannelFrameByteCount)
+                put("hasFrame", latestDataChannelFrameData != null)
+            }.toString()
+        }
+    }
+
+    fun consumeLatestDataChannelFrameBytes(): ByteArray? {
+        synchronized(dataChannelFrameLock) {
+            return latestDataChannelFrameData
         }
     }
 
@@ -357,18 +395,60 @@ class QuestVisionStreamManager(private val activity: Activity) {
                         val data = ByteArray(buffer.data.remaining())
                         buffer.data.get(data)
                         val message = String(data, Charsets.UTF_8)
+                        tryHandleBinaryFrameMetadata(message)
                         Log.d(TAG, "DataChannel message: ${message.take(128)}...")
                         activity.runOnUiThread {
                             UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, message)
                         }
                     } else {
-                        // ignore binary
+                        tryHandleBinaryFramePayload(buffer)
                     }
                 } catch (e: Exception) {
                     // ignore
                 }
             }
         })
+    }
+
+    private fun tryHandleBinaryFrameMetadata(message: String) {
+        try {
+            val json = JSONObject(message)
+            if (json.optString("type") != "video_frame_binary_meta") {
+                return
+            }
+
+            synchronized(dataChannelFrameLock) {
+                pendingBinaryFrameWidth = json.optInt("width", 0)
+                pendingBinaryFrameHeight = json.optInt("height", 0)
+                pendingBinaryFrameMime = json.optString("mime", "")
+                pendingBinaryFrameIndex = json.optLong("frame", -1L)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun tryHandleBinaryFramePayload(buffer: DataChannel.Buffer) {
+        val bytes = ByteArray(buffer.data.remaining())
+        buffer.data.get(bytes)
+
+        synchronized(dataChannelFrameLock) {
+            if (pendingBinaryFrameWidth <= 0 || pendingBinaryFrameHeight <= 0) {
+                Log.w(TAG, "Binary frame payload arrived without pending metadata")
+                return
+            }
+
+            latestDataChannelFrameData = bytes
+            latestDataChannelFrameWidth = pendingBinaryFrameWidth
+            latestDataChannelFrameHeight = pendingBinaryFrameHeight
+            latestDataChannelFrameMime = pendingBinaryFrameMime
+            latestDataChannelFrameIndex = pendingBinaryFrameIndex
+            latestDataChannelFrameByteCount = bytes.size
+        }
+
+        Log.d(
+            TAG,
+            "Stored binary data-channel frame ${pendingBinaryFrameWidth}x${pendingBinaryFrameHeight} bytes=${bytes.size} frame=$pendingBinaryFrameIndex"
+        )
     }
 
     // Allow Unity to send a message over data channel if needed
@@ -516,6 +596,19 @@ class QuestVisionStreamManager(private val activity: Activity) {
     }
 
     private fun onRemoteVideoFrame(frame: VideoFrame) {
+        val buffer = frame.buffer
+        if (buffer is VideoFrame.TextureBuffer) {
+            latestRemoteVideoBufferKind = "texture"
+            latestRemoteVideoBufferClass = buffer.javaClass.name ?: "texture"
+            latestRemoteVideoTextureId = buffer.textureId
+            latestRemoteVideoTextureType = buffer.type.toString()
+        } else {
+            latestRemoteVideoBufferKind = buffer.javaClass.simpleName ?: "buffer"
+            latestRemoteVideoBufferClass = buffer.javaClass.name ?: latestRemoteVideoBufferKind
+            latestRemoteVideoTextureId = -1
+            latestRemoteVideoTextureType = "none"
+        }
+
         val i420 = frame.buffer.toI420() ?: return
         try {
             val width = i420.width
