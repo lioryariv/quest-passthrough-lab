@@ -97,6 +97,46 @@ namespace QuestVisionStream
             CallPlugin("addTurnServer", turnServerUrl, turnUsername, turnCredential);
         }
 
+        public static string GetLatestRemoteVideoFrameInfo()
+        {
+            return CallPluginWithResult<string>("getLatestRemoteVideoFrameInfo") ?? string.Empty;
+        }
+
+        public static byte[] ConsumeLatestRemoteVideoFrameRgba()
+        {
+            return CallPluginWithResult<byte[]>("consumeLatestRemoteVideoFrameRgba");
+        }
+
+        public static bool HasRemoteVideoTrack()
+        {
+            return CallPluginWithResult<bool>("hasRemoteVideoTrack");
+        }
+
+        public static long GetRemoteVideoFrameCount()
+        {
+            return CallPluginWithResult<long>("getRemoteVideoFrameCount");
+        }
+
+        public static int GetRemoteVideoFrameWidth()
+        {
+            return CallPluginWithResult<int>("getRemoteVideoFrameWidth");
+        }
+
+        public static int GetRemoteVideoFrameHeight()
+        {
+            return CallPluginWithResult<int>("getRemoteVideoFrameHeight");
+        }
+
+        public static byte[] GetLatestRemoteVideoFrameRgba()
+        {
+            return CallPluginWithResult<byte[]>("getLatestRemoteVideoFrameRgba");
+        }
+
+        public static string GetCaptureDiagnosticsJson()
+        {
+            return CallPluginWithResult<string>("getCaptureDiagnosticsJson") ?? string.Empty;
+        }
+
         private static void CallPlugin(string methodName, params object[] args)
         {
             if (Plugin == null)
@@ -113,6 +153,25 @@ namespace QuestVisionStream
             catch (Exception e)
             {
                 Debug.LogError($"QuestVisionStreamBridge: {methodName} failed: {e}");
+            }
+        }
+
+        private static T CallPluginWithResult<T>(string methodName, params object[] args)
+        {
+            if (Plugin == null)
+            {
+                Debug.LogError($"QuestVisionStreamBridge: plugin unavailable, cannot call {methodName}");
+                return default;
+            }
+
+            try
+            {
+                return Plugin.Call<T>(methodName, args);
+            }
+            catch (Exception e)
+            {
+                Debug.LogError($"QuestVisionStreamBridge: {methodName} failed: {e}");
+                return default;
             }
         }
     }   

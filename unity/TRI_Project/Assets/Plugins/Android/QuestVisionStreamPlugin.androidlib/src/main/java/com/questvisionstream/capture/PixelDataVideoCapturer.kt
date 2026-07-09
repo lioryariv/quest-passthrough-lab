@@ -33,6 +33,9 @@ class PixelDataVideoCapturer(
 	private var cachedVArray: ByteArray? = null
 	private var cachedUvWidth = 0
 	private var cachedUvHeight = 0
+	private var lastAcceptedWidth = width
+	private var lastAcceptedHeight = height
+	private var rejectedFrameCount = 0L
 
 	override fun initialize(helper: SurfaceTextureHelper?, context: Context?, obs: CapturerObserver?) {
 		observer = obs
@@ -80,6 +83,12 @@ class PixelDataVideoCapturer(
 			return
 		}
 
+		if (frameWidth != width || frameHeight != height) {
+			rejectedFrameCount += 1
+			Log.e(TAG, "Benchmark drift detected for RGB frame: expected=${width}x${height} actual=${frameWidth}x${frameHeight} rejected=$rejectedFrameCount")
+			return
+		}
+
 		try {
 			val currentTime = System.currentTimeMillis()
 			// Throttle frames to target FPS
@@ -90,6 +99,8 @@ class PixelDataVideoCapturer(
 			val i420Buffer = convertRgbToI420(pixelData, frameWidth, frameHeight)
 			val videoFrame = VideoFrame(i420Buffer, 0, System.nanoTime())
 			observer?.onFrameCaptured(videoFrame)
+			lastAcceptedWidth = frameWidth
+			lastAcceptedHeight = frameHeight
 
 			val count = frameCounter.incrementAndGet()
 			if (count % 30 == 0L) Log.i(TAG, "Frame $count processed and sent to WebRTC (${frameWidth}x${frameHeight})")
@@ -104,6 +115,12 @@ class PixelDataVideoCapturer(
 			return
 		}
 
+		if (frameWidth != width || frameHeight != height) {
+			rejectedFrameCount += 1
+			Log.e(TAG, "Benchmark drift detected for YUV frame: expected=${width}x${height} actual=${frameWidth}x${frameHeight} rejected=$rejectedFrameCount")
+			return
+		}
+
 		try {
 			val currentTime = System.currentTimeMillis()
 			// Throttle frames to target FPS
@@ -114,6 +131,8 @@ class PixelDataVideoCapturer(
 			val i420Buffer = createI420BufferFromYUV(yData, uData, vData, frameWidth, frameHeight)
 			val videoFrame = VideoFrame(i420Buffer, 0, System.nanoTime())
 			observer?.onFrameCaptured(videoFrame)
+			lastAcceptedWidth = frameWidth
+			lastAcceptedHeight = frameHeight
 
 			val count = frameCounter.incrementAndGet()
 			if (count % 30 == 0L) Log.i(TAG, "YUV Frame $count sent to WebRTC (${frameWidth}x${frameHeight}) - Y:${yData.size}, U:${uData.size}, V:${vData.size}")
@@ -259,6 +278,11 @@ class PixelDataVideoCapturer(
 	}
 
 	fun setTargetFps(fps: Int) { targetFps = fps }
-}
 
+	fun getExpectedWidth(): Int = width
+	fun getExpectedHeight(): Int = height
+	fun getLastAcceptedWidth(): Int = lastAcceptedWidth
+	fun getLastAcceptedHeight(): Int = lastAcceptedHeight
+	fun getRejectedFrameCount(): Long = rejectedFrameCount
+}
 

@@ -27,6 +27,24 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private val dataChannelByLabel: MutableMap<String, DataChannel> = mutableMapOf()
     private var config: PluginConfig = PluginConfig()
     private var remoteVideoTrackPresent = false
+    private val remoteVideoFrameLock = Any()
+    private var latestRemoteVideoFrameData: ByteArray? = null
+    private var latestRemoteVideoWidth = 0
+    private var latestRemoteVideoHeight = 0
+    private var latestRemoteVideoRotation = 0
+    private var latestRemoteVideoFrameIndex: Long = -1
+    private var latestRemoteVideoTimestampNs: Long = 0L
+    private var remoteVideoFrameCounter: Long = 0
+    private var remoteVideoTrackSink: VideoSink? = null
+    private var hasReportedRemoteFrame = false
+    private var remoteTrackRestartCount = 0
+    private var lastRemoteTrackWidth = 0
+    private var lastRemoteTrackHeight = 0
+    private var remoteResolutionChangeCount = 0
+    private var remoteBadFrameCount = 0
+    private var firstFrameAfterReconnect = false
+    private var firstFrameAfterTrackRestart = false
+    private var firstFrameAfterResolutionChange = false
 
     private var unityCallbackGameObject: String = "QuestVisionStreamReceiver"
     private var unityCallbackMethod: String = "OnDetections"
@@ -142,12 +160,14 @@ class QuestVisionStreamManager(private val activity: Activity) {
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
                 Log.i(TAG, "PeerConnection state: $newState")
                 if (newState == PeerConnection.PeerConnectionState.CONNECTED) {
+                    firstFrameAfterReconnect = true
                     UnityBridge.send(unityCallbackGameObject, "OnPeerConnectionStarted", "")
                 }
                 if (newState == PeerConnection.PeerConnectionState.CLOSED || newState == PeerConnection.PeerConnectionState.FAILED || newState == PeerConnection.PeerConnectionState.DISCONNECTED) {
                     UnityBridge.send(unityCallbackGameObject, "OnPeerConnectionClosed", "")
                     if (remoteVideoTrackPresent) {
                         remoteVideoTrackPresent = false
+                        detachRemoteVideoSink()
                         UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"absent"}""")
                     }
                 }
@@ -166,10 +186,15 @@ class QuestVisionStreamManager(private val activity: Activity) {
             }
 
             override fun onTrack(transceiver: RtpTransceiver) {
-                val kind = transceiver.receiver.track()?.kind()
+                val track = transceiver.receiver.track()
+                val kind = track?.kind()
                 Log.i(TAG, "Remote track added: $kind")
                 if (kind == "video") {
                     remoteVideoTrackPresent = true
+                    hasReportedRemoteFrame = false
+                    remoteTrackRestartCount += 1
+                    firstFrameAfterTrackRestart = true
+                    attachRemoteVideoSink(track as? VideoTrack)
                     UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"present"}""")
                 }
             }
@@ -186,8 +211,9 @@ class QuestVisionStreamManager(private val activity: Activity) {
             override fun onIceConnectionReceivingChange(p0: Boolean) {}
         })
 
-        peerConnection?.addTrack(videoTrack, listOf(STREAM_ID))
+        val outboundSender = peerConnection?.addTrack(videoTrack, listOf(STREAM_ID))
         Log.i(TAG, "Video track added to PeerConnection")
+        configureOutboundVideoSender(outboundSender)
 
         val returnVideoInit = RtpTransceiver.RtpTransceiverInit(
             RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
@@ -253,6 +279,44 @@ class QuestVisionStreamManager(private val activity: Activity) {
             json.getString("candidate")
         )
         peerConnection?.addIceCandidate(candidate)
+    }
+
+    fun getLatestRemoteVideoFrameInfo(): String {
+        synchronized(remoteVideoFrameLock) {
+            return JSONObject().apply {
+                put("frame", latestRemoteVideoFrameIndex)
+                put("width", latestRemoteVideoWidth)
+                put("height", latestRemoteVideoHeight)
+                put("rotation", latestRemoteVideoRotation)
+                put("timestampNs", latestRemoteVideoTimestampNs)
+                put("hasFrame", latestRemoteVideoFrameData != null)
+                put("format", "rgba")
+                put("byteCount", latestRemoteVideoFrameData?.size ?: 0)
+                put("badFrameCount", remoteBadFrameCount)
+                put("resolutionChangeCount", remoteResolutionChangeCount)
+                put("trackRestartCount", remoteTrackRestartCount)
+                put("firstFrameAfterReconnect", firstFrameAfterReconnect)
+                put("firstFrameAfterTrackRestart", firstFrameAfterTrackRestart)
+                put("firstFrameAfterResolutionChange", firstFrameAfterResolutionChange)
+            }.toString()
+        }
+    }
+
+    fun getCaptureDiagnosticsJson(): String {
+        val capturer = pixelDataCapturer
+        return JSONObject().apply {
+            put("expectedWidth", capturer?.getExpectedWidth() ?: 0)
+            put("expectedHeight", capturer?.getExpectedHeight() ?: 0)
+            put("lastAcceptedWidth", capturer?.getLastAcceptedWidth() ?: 0)
+            put("lastAcceptedHeight", capturer?.getLastAcceptedHeight() ?: 0)
+            put("rejectedFrameCount", capturer?.getRejectedFrameCount() ?: 0L)
+        }.toString()
+    }
+
+    fun consumeLatestRemoteVideoFrameRgba(): ByteArray? {
+        synchronized(remoteVideoFrameLock) {
+            return latestRemoteVideoFrameData
+        }
     }
 
     // Create and register a data channel for detections
@@ -343,7 +407,172 @@ class QuestVisionStreamManager(private val activity: Activity) {
     private fun buildRtcConfig(): PeerConnection.RTCConfiguration =
         PeerConnection.RTCConfiguration(iceServers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            enableCpuOveruseDetection = false
+            suspendBelowMinBitrate = false
+            enableDscp = true
         }
+
+    private fun configureOutboundVideoSender(sender: RtpSender?) {
+        if (sender == null) {
+            Log.w(TAG, "No outbound sender available for quality tuning")
+            return
+        }
+
+        try {
+            val parameters = sender.parameters ?: run {
+                Log.w(TAG, "Outbound sender parameters were null")
+                return
+            }
+            parameters.degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_RESOLUTION
+
+            val encodings = parameters.encodings
+            if (encodings == null || encodings.isEmpty()) {
+                Log.w(TAG, "Outbound sender encodings were empty")
+                return
+            }
+
+            for (encoding in encodings) {
+                encoding.active = true
+                encoding.maxBitrateBps = config.outboundMaxBitrateBps
+                encoding.minBitrateBps = config.outboundMinBitrateBps
+                encoding.maxFramerate = config.targetFps
+                encoding.scaleResolutionDownBy = 1.0
+                encoding.bitratePriority = 5.0
+            }
+
+            val applied = sender.setParameters(parameters)
+            Log.i(
+                TAG,
+                "Applied outbound quality profile: success=$applied " +
+                    "minBitrate=${config.outboundMinBitrateBps} maxBitrate=${config.outboundMaxBitrateBps} " +
+                    "targetFps=${config.targetFps} degradation=${parameters.degradationPreference}"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to apply outbound quality profile", e)
+        }
+    }
+
+    private fun attachRemoteVideoSink(track: VideoTrack?) {
+        if (track == null) {
+            Log.w(TAG, "Remote video track was null; cannot attach sink")
+            return
+        }
+
+        detachRemoteVideoSink()
+        val sink = VideoSink { frame ->
+            onRemoteVideoFrame(frame)
+        }
+        track.addSink(sink)
+        remoteVideoTrackSink = sink
+        Log.i(TAG, "Attached remote video sink")
+        UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"sink-attached"}""")
+    }
+
+    private fun detachRemoteVideoSink() {
+        val sink = remoteVideoTrackSink ?: return
+        val track = peerConnection?.transceivers
+            ?.firstOrNull { it.receiver.track()?.kind() == "video" }
+            ?.receiver
+            ?.track() as? VideoTrack
+        if (track != null) {
+            try {
+                track.removeSink(sink)
+            } catch (_: Exception) { }
+        }
+        remoteVideoTrackSink = null
+    }
+
+    private fun onRemoteVideoFrame(frame: VideoFrame) {
+        val i420 = frame.buffer.toI420() ?: return
+        try {
+            val width = i420.width
+            val height = i420.height
+            val uvWidth = (width + 1) / 2
+            val uvHeight = (height + 1) / 2
+            val rgba = ByteArray(width * height * 4)
+            val expectedByteCount = width * height * 4
+            val dataY = i420.dataY
+            val dataU = i420.dataU
+            val dataV = i420.dataV
+
+            if (lastRemoteTrackWidth > 0 && lastRemoteTrackHeight > 0 &&
+                (lastRemoteTrackWidth != width || lastRemoteTrackHeight != height)
+            ) {
+                remoteResolutionChangeCount += 1
+                firstFrameAfterResolutionChange = true
+                Log.e(TAG, "Remote benchmark drift detected: previous=${lastRemoteTrackWidth}x${lastRemoteTrackHeight} current=${width}x${height} changes=$remoteResolutionChangeCount")
+            }
+            lastRemoteTrackWidth = width
+            lastRemoteTrackHeight = height
+
+            for (row in 0 until height) {
+                val yRow = row * i420.strideY
+                val uvRow = (row / 2) * i420.strideU
+                val flippedRow = height - 1 - row
+                val rgbaRow = flippedRow * width * 4
+                for (col in 0 until width) {
+                    val yValue = dataY.get(yRow + col).toInt() and 0xFF
+                    val uvIndex = uvRow + (col / 2)
+                    val uValue = dataU.get(uvIndex).toInt() and 0xFF
+                    val vValue = dataV.get(uvIndex).toInt() and 0xFF
+
+                    val c = maxOf(0, yValue - 16)
+                    val d = uValue - 128
+                    val e = vValue - 128
+
+                    val r = ((298 * c + 409 * e + 128) shr 8).coerceIn(0, 255)
+                    val g = ((298 * c - 100 * d - 208 * e + 128) shr 8).coerceIn(0, 255)
+                    val b = ((298 * c + 516 * d + 128) shr 8).coerceIn(0, 255)
+
+                    val rgbaOffset = rgbaRow + col * 4
+                    rgba[rgbaOffset] = r.toByte()
+                    rgba[rgbaOffset + 1] = g.toByte()
+                    rgba[rgbaOffset + 2] = b.toByte()
+                    rgba[rgbaOffset + 3] = 0xFF.toByte()
+                }
+            }
+
+            synchronized(remoteVideoFrameLock) {
+                latestRemoteVideoFrameData = rgba
+                latestRemoteVideoWidth = width
+                latestRemoteVideoHeight = height
+                latestRemoteVideoRotation = frame.rotation
+                latestRemoteVideoTimestampNs = frame.timestampNs
+                remoteVideoFrameCounter += 1
+                latestRemoteVideoFrameIndex = remoteVideoFrameCounter
+            }
+
+            if (rgba.size != expectedByteCount) {
+                remoteBadFrameCount += 1
+                Log.e(TAG, "Remote bad frame byte count mismatch: actual=${rgba.size} expected=$expectedByteCount badFrames=$remoteBadFrameCount")
+            }
+
+            if (!hasReportedRemoteFrame) {
+                hasReportedRemoteFrame = true
+                UnityBridge.send(
+                    unityCallbackGameObject,
+                    unityCallbackMethod,
+                    """{"type":"remote_video_track","state":"frame-seen","width":$width,"height":$height}"""
+                )
+            }
+
+            if (firstFrameAfterReconnect || firstFrameAfterTrackRestart || firstFrameAfterResolutionChange) {
+                Log.i(
+                    TAG,
+                    "Remote frame lifecycle: reconnect=$firstFrameAfterReconnect trackRestart=$firstFrameAfterTrackRestart resolutionChange=$firstFrameAfterResolutionChange width=$width height=$height"
+                )
+                firstFrameAfterReconnect = false
+                firstFrameAfterTrackRestart = false
+                firstFrameAfterResolutionChange = false
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to copy remote video frame", e)
+            remoteBadFrameCount += 1
+            UnityBridge.send(unityCallbackGameObject, unityCallbackMethod, """{"type":"remote_video_track","state":"frame-copy-failed","message":"${e.javaClass.simpleName}"}""")
+        } finally {
+            i420.release()
+        }
+    }
 
     private fun sendSignal(payload: JSONObject) {
         signalingClient?.send(payload.toString())

@@ -20,8 +20,6 @@ class WebRTCServer:
         self.pcs = set()
         from typing import Optional
         self.detections_channel: Optional[RTCDataChannel] = None
-        self.return_video_track = ProcessedReturnVideoTrack()
-        self.video_processor.set_return_video_track(self.return_video_track)
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor
@@ -42,11 +40,14 @@ class WebRTCServer:
         )
         pc = RTCPeerConnection(configuration=config)
         self.pcs.add(pc)
-        pc.addTrack(self.return_video_track)
+        return_video_track = ProcessedReturnVideoTrack()
+        self.video_processor.set_return_video_track(return_video_track)
+        pc.addTrack(return_video_track)
         print("[WebRTC] Added processed return video track")
         
         offer_received = False
         video_task = None
+        stats_task = None
         
         @pc.on("iceconnectionstatechange")
         async def on_ice_state_change():
@@ -55,6 +56,35 @@ class WebRTCServer:
         @pc.on("connectionstatechange")
         async def on_connection_state_change():
             print(f"[WebRTC] PC: {pc.connectionState}")
+
+        async def log_connection_stats():
+            while True:
+                await asyncio.sleep(5)
+                try:
+                    stats = await pc.getStats()
+                except Exception as e:
+                    print(f"[QualityBenchmark] stats-error={e}")
+                    continue
+
+                inbound_line = None
+                outbound_line = None
+                for stat in stats.values():
+                    stat_type = getattr(stat, "type", "")
+                    kind = getattr(stat, "kind", "")
+                    if stat_type == "inbound-rtp" and kind == "video":
+                        packets_lost = getattr(stat, "packetsLost", 0)
+                        jitter = getattr(stat, "jitter", 0.0)
+                        bytes_received = getattr(stat, "bytesReceived", 0)
+                        inbound_line = f"[QualityBenchmark] webrtc-inbound lost={packets_lost} jitter={jitter} bytes={bytes_received}"
+                    elif stat_type == "outbound-rtp" and kind == "video":
+                        packets_sent = getattr(stat, "packetsSent", 0)
+                        bytes_sent = getattr(stat, "bytesSent", 0)
+                        outbound_line = f"[QualityBenchmark] webrtc-outbound sent={packets_sent} bytes={bytes_sent}"
+
+                if inbound_line:
+                    print(inbound_line)
+                if outbound_line:
+                    print(outbound_line)
         
         @pc.on("track")
         async def on_track(track):
@@ -134,6 +164,8 @@ class WebRTCServer:
                     response = {"type": "answer", "sdp": pc.localDescription.sdp}
                     await websocket.send(json.dumps(response))
                     print("[WebRTC] Answer")
+                    if stats_task is None:
+                        stats_task = asyncio.create_task(log_connection_stats())
                 
                 elif data["type"] == "candidate":
                     # add remote candidate
@@ -154,7 +186,15 @@ class WebRTCServer:
                     await video_task
                 except asyncio.CancelledError:
                     pass
+            if stats_task and not stats_task.done():
+                stats_task.cancel()
+                try:
+                    await stats_task
+                except asyncio.CancelledError:
+                    pass
             
+            if self.video_processor.return_video_track is return_video_track:
+                self.video_processor.set_return_video_track(None)
             await pc.close()
             self.pcs.discard(pc)
             self.video_processor.cleanup()

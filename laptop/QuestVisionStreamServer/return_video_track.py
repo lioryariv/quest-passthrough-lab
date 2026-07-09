@@ -16,6 +16,8 @@ class ProcessedReturnVideoTrack(VideoStreamTrack):
         super().__init__()
         self._queue: asyncio.Queue[VideoFrame] = asyncio.Queue(maxsize=1)
         self._last_frame: Optional[VideoFrame] = None
+        self._recv_count = 0
+        self._push_count = 0
 
     async def recv(self) -> VideoFrame:
         pts, time_base = await self.next_timestamp()
@@ -36,11 +38,17 @@ class ProcessedReturnVideoTrack(VideoStreamTrack):
         out = frame.reformat(format="yuv420p")
         out.pts = pts
         out.time_base = time_base if time_base is not None else Fraction(1, 90000)
+        self._recv_count += 1
+        if self._recv_count % 30 == 0:
+            print(f"[ReturnTrack] recv #{self._recv_count} -> {out.width}x{out.height}")
         return out
 
     def push_bgr_frame(self, image_bgr) -> None:
         frame = VideoFrame.from_ndarray(image_bgr, format="bgr24")
         self._last_frame = frame
+        self._push_count += 1
+        if self._push_count % 30 == 0:
+            print(f"[ReturnTrack] push #{self._push_count} <- {frame.width}x{frame.height}")
 
         if self._queue.full():
             try:

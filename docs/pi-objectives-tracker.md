@@ -285,6 +285,33 @@ Screenshot-based Step 1 verdict:
 - the current world-aware result appears zoomed/cropped and still feels like a close rendered surface rather than a true scene-matched view
 - returned modes are also noticeably softer than direct mode even in `identity`
 
+Current engineering diagnosis after the latest implementation pass:
+- the quality/latency gap is not one bug; it is the combined cost of:
+  - Quest camera -> Unity texture capture
+  - GPU readback from Unity
+  - Quest-side conversion into WebRTC input
+  - laptop receive/process/return
+  - Quest-side decode into a Unity texture
+  - Unity re-rendering of the returned result
+- earlier builds were also doing both return paths at once:
+  - data-channel image return
+  - WebRTC return track
+  - this adds unnecessary work and should not be the benchmark path
+- Quest capture previously allowed repeated overlapping readback/send work, which is a likely source of visible backlog and extra latency
+- world-aware zoom/crop is likely related to camera calibration / resolution alignment, because the passthrough sample code expects camera-resolution-aware setup when using camera intrinsics
+
+Current cleanup actions now in repo:
+- prefer WebRTC return track as the default returned-frame path
+- prevent overlapping Quest readback/send work from piling up
+- align passthrough `WebCamTexture` capture request to the camera intrinsics resolution when no explicit resolution is set
+
+What remains unresolved after this pass:
+- whether the remaining softness is mostly:
+  - transport / codec loss,
+  - Unity display sampling loss,
+  - or simply the unavoidable difference between intercepted mode and direct mode
+- whether the world-aware reprojection can be tuned enough to stop reading as a zoomed custom shell
+
 ### Chunk 2. Verify whether we are still mono
 
 Goal:

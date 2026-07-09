@@ -11,14 +11,14 @@ def parse_arguments():
     parser.add_argument(
         '--processor',
         choices=['identity', 'edge', 'yolo', 'florence2', 'owl2', 'grounding_dino', 'body'],
-        default='yolo',
-        help='Frame processor to use (default: yolo)',
+        default='identity',
+        help='Frame processor to use (default: identity)',
     )
     parser.add_argument(
         '--return-mode',
         choices=['frames', 'labels', 'both'],
-        default='both',
-        help='What to send back to the headset (default: both)',
+        default='frames',
+        help='What to send back to the headset (default: frames)',
     )
     parser.add_argument(
         '--return-stride',
@@ -29,8 +29,8 @@ def parse_arguments():
     parser.add_argument(
         '--return-max-width',
         type=int,
-        default=0,
-        help='Maximum width for returned frames before encoding; 0 keeps full source width (default: 0)',
+        default=640,
+        help='Maximum width for returned frames before encoding; benchmark default is 640 (default: 640)',
     )
     parser.add_argument(
         '--jpeg-quality',
@@ -43,6 +43,12 @@ def parse_arguments():
         choices=['auto', 'jpeg', 'png'],
         default='auto',
         help='Returned frame encoding. auto uses PNG for identity/edges and JPEG otherwise (default: auto)',
+    )
+    parser.add_argument(
+        '--return-video-path',
+        choices=['data', 'webrtc', 'both'],
+        default='webrtc',
+        help='How processed frames get back to Quest: data channel, WebRTC return track, or both (default: webrtc)',
     )
     return parser.parse_args()
 
@@ -57,6 +63,8 @@ async def main():
     print(f"WebSocket server: ws://{HOST}:{PORT}")
     print(f"Using processor: {args.processor}")
     print(f"Return mode: {args.return_mode}")
+    print(f"Return video path: {args.return_video_path}")
+    print(f"Benchmark return max width: {args.return_max_width}")
 
     video_processor = VideoProcessor(
         processor=processor,
@@ -69,6 +77,8 @@ async def main():
         return_max_width=args.return_max_width,
         jpeg_quality=args.jpeg_quality,
         return_format=args.return_format,
+        send_data_channel_frames=args.return_video_path in ('data', 'both'),
+        send_webrtc_frames=args.return_video_path in ('webrtc', 'both'),
     )
 
     server = WebRTCServer(

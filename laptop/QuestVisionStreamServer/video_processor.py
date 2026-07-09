@@ -21,6 +21,8 @@ class VideoProcessor:
         return_max_width: int = 0,
         jpeg_quality: int = 92,
         return_format: str = "auto",
+        send_data_channel_frames: bool = True,
+        send_webrtc_frames: bool = True,
     ):
         self.processor = processor
         self.enable_display = enable_display
@@ -32,12 +34,19 @@ class VideoProcessor:
         self.return_max_width = 0 if return_max_width <= 0 else return_max_width
         self.jpeg_quality = max(1, min(100, jpeg_quality))
         self.return_format = return_format
+        self.send_data_channel_frames = send_data_channel_frames
+        self.send_webrtc_frames = send_webrtc_frames
 
         self.frame_count = 0
         self.last_fps_time = 0
         self.fps_frame_count = 0
         self.data_channel_sender: Optional[Callable[[Dict[str, Any]], None]] = None
         self.return_video_track = None
+        self._last_inbound_resolution = None
+        self._last_return_resolution = None
+        self._return_frames_pushed = 0
+        self._last_return_fps_time = 0.0
+        self._last_canonical_line = None
 
     def set_data_channel_sender(self, sender: Callable[[Dict[str, Any]], None]):
         self.data_channel_sender = sender
@@ -74,7 +83,7 @@ class VideoProcessor:
 
     def log_frame_info(self, frame, fps: float):
         if self.frame_count % self.log_interval == 0:
-            print(f"[VideoProcessor] Frame {self.frame_count} | Size: {frame.width}x{frame.height} | FPS: {fps:.1f}")
+            print(f"[QualityBenchmark] inbound frame={self.frame_count} source={frame.width}x{frame.height} recv_fps={fps:.1f}")
 
     def _resize_for_return(self, img):
         height, width = img.shape[:2]
@@ -107,6 +116,9 @@ class VideoProcessor:
 
         return resized, base64.b64encode(encoded.tobytes()).decode("ascii"), mime
 
+    def _prepare_return_image(self, img):
+        return self._resize_for_return(img)
+
     def _send_payload(self, payload: Dict[str, Any]):
         if self.data_channel_sender is None:
             return
@@ -137,7 +149,11 @@ class VideoProcessor:
         self._send_payload(payload)
 
     def _send_video_frame(self, result: ProcessorResult, frame_index: int):
-        if result.image is None or (frame_index % self.return_stride) != 0:
+        if (
+            not self.send_data_channel_frames or
+            result.image is None or
+            (frame_index % self.return_stride) != 0
+        ):
             return
 
         resized, encoded, mime = self._encode_return_frame(result.image, result)
@@ -168,6 +184,44 @@ class VideoProcessor:
             "data": encoded,
         }
         self._send_payload(payload)
+
+    def _log_resolution_changes(self, inbound_width: int, inbound_height: int, output_width: int, output_height: int):
+        inbound_resolution = (int(inbound_width), int(inbound_height))
+        if self._last_inbound_resolution != inbound_resolution:
+            self._last_inbound_resolution = inbound_resolution
+            print(f"[QualityBenchmark] inbound-resolution={inbound_resolution[0]}x{inbound_resolution[1]}")
+
+        return_resolution = (int(output_width), int(output_height))
+        if self._last_return_resolution != return_resolution:
+            self._last_return_resolution = return_resolution
+            print(f"[QualityBenchmark] return-resolution={return_resolution[0]}x{return_resolution[1]}")
+
+    def _log_canonical_sizes(self, source_width: int, source_height: int, processed_width: int, processed_height: int, return_width: int, return_height: int):
+        line = (
+            f"[QualityBenchmark] chain "
+            f"laptop-in={source_width}x{source_height} "
+            f"processed={processed_width}x{processed_height} "
+            f"return-track={return_width}x{return_height}"
+        )
+        if line != self._last_canonical_line:
+            self._last_canonical_line = line
+            print(line)
+
+    def _log_return_push_stats(self):
+        self._return_frames_pushed += 1
+        if self._return_frames_pushed == 1:
+            self._last_return_fps_time = asyncio.get_running_loop().time()
+            return
+
+        if self._return_frames_pushed % self.log_interval != 0:
+            return
+
+        now = asyncio.get_running_loop().time()
+        elapsed = max(0.0001, now - self._last_return_fps_time)
+        fps = self.log_interval / elapsed
+        self._last_return_fps_time = now
+        resolution = self._last_return_resolution or (0, 0)
+        print(f"[QualityBenchmark] return-push-fps={fps:.1f} resolution={resolution[0]}x{resolution[1]}")
 
     def _build_metadata(self, result: ProcessorResult, frame_index: int, source_width: int, source_height: int, server_received_ms: float, processing_started_ms: float, processing_finished_ms: float) -> Dict[str, Any]:
         metadata = dict(result.metadata or {})
@@ -225,17 +279,29 @@ class VideoProcessor:
                     processing_finished_ms=processing_finished_ms,
                 )
 
-                height, width = result.image.shape[:2] if result.image is not None else processed_img.shape[:2]
-                self._send_detections(result, self.frame_count, width, height)
+                processed_height, processed_width = result.image.shape[:2] if result.image is not None else processed_img.shape[:2]
+                return_image = self._prepare_return_image(result.image) if result.image is not None else None
+                return_height, return_width = return_image.shape[:2] if return_image is not None else (processed_height, processed_width)
+                self._log_resolution_changes(source_width, source_height, return_width, return_height)
+                self._log_canonical_sizes(source_width, source_height, processed_width, processed_height, return_width, return_height)
+                self._send_detections(result, self.frame_count, processed_width, processed_height)
                 self._send_video_frame(result, self.frame_count)
-                if result.image is not None and self.return_video_track is not None:
-                    self.return_video_track.push_bgr_frame(result.image)
+                if self.send_webrtc_frames and return_image is not None and self.return_video_track is not None:
+                    self.return_video_track.push_bgr_frame(return_image)
+                    self._log_return_push_stats()
 
                 if result.metadata:
                     self._send_payload({
                         "type": "processor_metadata",
                         "frame": self.frame_count,
                         "processor": result.metadata.get("processor", self.processor.name),
+                        "processor_kind": result.metadata.get("kind", result.kind),
+                        "source_width": result.metadata.get("source_width", int(source_width)),
+                        "source_height": result.metadata.get("source_height", int(source_height)),
+                        "output_width": result.metadata.get("output_width", int(return_width)),
+                        "output_height": result.metadata.get("output_height", int(return_height)),
+                        "processing_ms": result.metadata.get("processing_ms", 0.0),
+                        "detections_count": result.metadata.get("detections_count", len(result.detections)),
                         "metadata": result.metadata,
                     })
 

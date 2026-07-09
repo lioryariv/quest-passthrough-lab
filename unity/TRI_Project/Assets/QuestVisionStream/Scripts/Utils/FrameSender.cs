@@ -41,13 +41,17 @@ namespace QuestVisionStream.Utils
             _rgbToYuvShader.Dispatch(_computeKernel, groupsX, groupsY, 1);
         }
 
-        public IEnumerator ReadYuvAndSend(RenderTexture y, RenderTexture u, RenderTexture v, System.Action<byte[], byte[], byte[], int, int> sender, int frameCount)
+        public IEnumerator ReadYuvAndSend(RenderTexture y, RenderTexture u, RenderTexture v, System.Action<byte[], byte[], byte[], int, int> sender, int frameCount, System.Action onComplete = null)
         {
             var yReq = AsyncGPUReadback.Request(y);
             var uReq = AsyncGPUReadback.Request(u);
             var vReq = AsyncGPUReadback.Request(v);
             yield return new WaitUntil(() => yReq.done && uReq.done && vReq.done);
-            if (yReq.hasError || uReq.hasError || vReq.hasError) yield break;
+            if (yReq.hasError || uReq.hasError || vReq.hasError)
+            {
+                onComplete?.Invoke();
+                yield break;
+            }
             var yData = yReq.GetData<byte>().ToArray();
             var uData = uReq.GetData<byte>().ToArray();
             var vData = vReq.GetData<byte>().ToArray();
@@ -56,8 +60,8 @@ namespace QuestVisionStream.Utils
             {
                 Debug.Log($"GPU YUV frame sent ({y.width}x{y.height})");
             }
+            onComplete?.Invoke();
         }
     }
 }
-
 

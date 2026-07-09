@@ -18,8 +18,8 @@ If someone is brand new, teach it in this order:
 10. Start the laptop server in `laptop/QuestVisionStreamServer`.
 11. Start ngrok and copy the `https://...` forwarding URL as `wss://...` into Unity.
 12. Use `Build And Run` to install the app onto the Quest.
-13. First smoke test: `python server.py --processor identity --return-mode frames`.
-14. Then try `edge`, then `yolo --return-mode both`.
+13. First smoke test: `python server.py --processor identity --return-mode frames --return-video-path webrtc`.
+14. Then try `edge`, then `yolo --return-mode both --return-video-path webrtc`.
 
 If the person gets stuck, the usual failure points are:
 
@@ -34,14 +34,16 @@ The current validated path is:
 2. QuestVisionStream Android/WebRTC bridge on-device
 3. laptop-side Python server in `laptop/QuestVisionStreamServer`
 4. secure `wss://` signaling via ngrok or another TLS tunnel
-5. detections and/or returned JPEG frames sent back to Unity on the headset
+5. detections and/or returned frames sent back to Unity on the headset
+6. preferred returned-frame path is the WebRTC return video track
 
 Current working server configuration:
 
 - Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
 - Python version: `3.10.x`
-- Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames --return-max-width 1280 --jpeg-quality 85`
-- Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85`
+- Laptop server launch for identity return-view testing: `python server.py --processor identity --return-mode frames --return-video-path webrtc`
+- Laptop server launch for boxed frames: `python server.py --processor yolo --return-mode frames --return-video-path webrtc --return-max-width 1280 --jpeg-quality 85`
+- Laptop server launch for labels plus frames: `python server.py --processor yolo --return-mode both --return-video-path webrtc --return-max-width 1280 --jpeg-quality 85`
 - Unity receives returned video frames through `QuestVisionStreamEvents.OnServerMessage`
 - Bounding boxes only appear in the returned video when the server is running YOLO or another detector that draws onto the frame
 - `--return-mode frames` suppresses the separate detections JSON payload

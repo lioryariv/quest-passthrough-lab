@@ -35,8 +35,20 @@ namespace QuestVisionStream
         [SerializeField] private bool usePixelDataMethod = true;
         [Range(1,30)][SerializeField] private int targetFps = 30;
         [Range(1,4)][SerializeField] private int sendEveryNFrame = 1;
+        [Header("Quality Benchmark")]
+        [SerializeField] private bool lockBenchmarkResolution = true;
+        [SerializeField] private int benchmarkMaxWidth = 640;
+        [SerializeField] private int benchmarkMaxHeight = 640;
+        [SerializeField] private bool forceExactBenchmarkResolution = true;
+        [SerializeField] private float resolutionRecheckDelaySeconds = 4f;
         [SerializeField] private ComputeShader rgbToYuvShader;
         [SerializeField] private bool showDebugOverlay = true;
+
+        public static Vector2Int CurrentSourceResolution { get; private set; }
+        public static Vector2Int CurrentStreamResolution { get; private set; }
+        public static int CurrentSendEveryNFrame { get; private set; }
+        public static int CurrentTargetFps { get; private set; }
+        public static bool BenchmarkResolutionChangedAfterStart { get; private set; }
 
         private WebCamTexture _webcamTexture;
         private RenderTexture _blitTexture;
@@ -44,6 +56,7 @@ namespace QuestVisionStream
         private byte[] _pixelData;
         private bool _isStreaming = false;
         private int _frameCount = 0;
+        private bool _readbackInFlight = false;
     
         // GPU Compute Shader variables
         private RenderTexture _yTexture, _uTexture, _vTexture;
@@ -58,6 +71,7 @@ namespace QuestVisionStream
             _startTime = Time.realtimeSinceStartup;
             SetStatus("Start: waiting for passthrough camera");
             yield return new WaitUntil(IsPassthroughReady);
+            yield return new WaitUntil(HasValidCameraFrame);
             SetStatus("Passthrough camera ready");
             var res = InitializeSourceAndPreview();
             SetupCapture(res.x, res.y);
@@ -71,17 +85,46 @@ namespace QuestVisionStream
                    passthroughCameraManager.WebCamTexture.isPlaying;
         }
 
+        private bool HasValidCameraFrame()
+        {
+            if (_webcamTexture == null)
+            {
+                _webcamTexture = passthroughCameraManager != null ? passthroughCameraManager.WebCamTexture : null;
+            }
+
+            return _webcamTexture != null &&
+                   _webcamTexture.didUpdateThisFrame &&
+                   _webcamTexture.width > 32 &&
+                   _webcamTexture.height > 32;
+        }
+
         private Vector2Int InitializeSourceAndPreview()
         {
             SetStatus("Initializing passthrough source");
             _webcamTexture = passthroughCameraManager.WebCamTexture;
             if (previewRawImage != null) previewRawImage.texture = _webcamTexture;
-            var res = ResolutionUtils.ComputeStreamResolution(_webcamTexture.width, _webcamTexture.height);
+            CurrentSourceResolution = new Vector2Int(_webcamTexture.width, _webcamTexture.height);
+            Vector2Int res;
+            if (lockBenchmarkResolution && forceExactBenchmarkResolution)
+            {
+                res = new Vector2Int(Mathf.Max(2, benchmarkMaxWidth), Mathf.Max(2, benchmarkMaxHeight));
+            }
+            else
+            {
+                var maxWidth = lockBenchmarkResolution ? benchmarkMaxWidth : 0;
+                var maxHeight = lockBenchmarkResolution ? benchmarkMaxHeight : 0;
+                res = ResolutionUtils.ComputeStreamResolution(_webcamTexture.width, _webcamTexture.height, maxWidth, maxHeight);
+            }
+            CurrentStreamResolution = res;
+            CurrentSendEveryNFrame = sendEveryNFrame;
+            CurrentTargetFps = targetFps;
+            BenchmarkResolutionChangedAfterStart = false;
             
-            Debug.Log($"Passthrough: {_webcamTexture.width}x{_webcamTexture.height} | Stream: {res.x}x{res.y}");
+            Debug.Log($"[QualityBenchmark] Source={_webcamTexture.width}x{_webcamTexture.height} Stream={res.x}x{res.y} Locked={lockBenchmarkResolution} Exact={forceExactBenchmarkResolution} Max={benchmarkMaxWidth}x{benchmarkMaxHeight} sendEveryNFrame={sendEveryNFrame} targetFps={targetFps}");
             
             _blitTexture = new RenderTexture(res.x, res.y, 0, RenderTextureFormat.ARGB32);
             _blitTexture.Create();
+            StartCoroutine(LogResolutionStability());
             return res;
         }
 
@@ -169,7 +212,7 @@ namespace QuestVisionStream
             if (usePixelDataMethod)
             {
                 var divisor = Mathf.Clamp(sendEveryNFrame, 1, 4);
-                if (_frameCount % divisor == 0)
+                if (_frameCount % divisor == 0 && !_readbackInFlight)
                 {
                     if (useGPUCompute && rgbToYuvShader)
                     {
@@ -192,6 +235,7 @@ namespace QuestVisionStream
 
         private IEnumerator ReadPixelsAndSend()
         {
+            _readbackInFlight = true;
             // AsyncGPUReadback for better performance (Unity 2018.2+)
             var request = AsyncGPUReadback.Request(_blitTexture, 0, TextureFormat.RGB24);
             yield return new WaitUntil(() => request.done);
@@ -200,11 +244,16 @@ namespace QuestVisionStream
             {
                 Debug.LogError("GPU readback failed");
                 SetStatus("GPU readback failed");
+                _readbackInFlight = false;
                 yield break;
             }
 
             var data = request.GetData<byte>();
-            if (data.Length <= 0) yield break;
+            if (data.Length <= 0)
+            {
+                _readbackInFlight = false;
+                yield break;
+            }
             
             QuestVisionStreamBridge.UpdateFrameData(data.ToArray(), _blitTexture.width, _blitTexture.height);
             if (_frameCount % 60 == 0)
@@ -212,6 +261,40 @@ namespace QuestVisionStream
                 Debug.Log($"Sent frame: {data.Length} bytes ({_blitTexture.width}x{_blitTexture.height})");
                 SetStatus($"Sent RGB frames | Last event: {QuestVisionStreamEvents.LastEventMessage}");
             }
+            _readbackInFlight = false;
+        }
+
+        private IEnumerator LogResolutionStability()
+        {
+            yield return null;
+            LogCurrentResolution("startup");
+            if (resolutionRecheckDelaySeconds > 0f)
+            {
+                yield return new WaitForSecondsRealtime(resolutionRecheckDelaySeconds);
+                LogCurrentResolution("recheck");
+            }
+        }
+
+        private void LogCurrentResolution(string phase)
+        {
+            if (_webcamTexture == null || _blitTexture == null)
+            {
+                return;
+            }
+
+            var webcamWidth = _webcamTexture.width;
+            var webcamHeight = _webcamTexture.height;
+            var blitWidth = _blitTexture.width;
+            var blitHeight = _blitTexture.height;
+            if (CurrentStreamResolution.x > 0 && CurrentStreamResolution.y > 0 &&
+                (CurrentStreamResolution.x != blitWidth || CurrentStreamResolution.y != blitHeight))
+            {
+                BenchmarkResolutionChangedAfterStart = true;
+                Debug.LogError($"[QualityBenchmark] stream-resolution-drift expected={CurrentStreamResolution.x}x{CurrentStreamResolution.y} actual={blitWidth}x{blitHeight}");
+            }
+            CurrentSourceResolution = new Vector2Int(webcamWidth, webcamHeight);
+            CurrentStreamResolution = new Vector2Int(blitWidth, blitHeight);
+            Debug.Log($"[QualityBenchmark] phase={phase} webcam={webcamWidth}x{webcamHeight} stream={blitWidth}x{blitHeight} sendEveryNFrame={sendEveryNFrame} targetFps={targetFps}");
         }
 
         private void SetupGPUComputeShader(int width, int height)
@@ -236,8 +319,15 @@ namespace QuestVisionStream
         private void ProcessFrameGPU()
         {
             if (!rgbToYuvShader || !_yTexture) return;
+            _readbackInFlight = true;
             _frameSender.DispatchYuv(_blitTexture, _yTexture, _uTexture, _vTexture);
-            StartCoroutine(_frameSender.ReadYuvAndSend(_yTexture, _uTexture, _vTexture, QuestVisionStreamBridge.UpdateFrameDataYuv, _frameCount));
+            StartCoroutine(_frameSender.ReadYuvAndSend(
+                _yTexture,
+                _uTexture,
+                _vTexture,
+                QuestVisionStreamBridge.UpdateFrameDataYuv,
+                _frameCount,
+                () => _readbackInFlight = false));
             if (_frameCount > 0 && _frameCount % 60 == 0)
             {
                 SetStatus($"Sent YUV frames | Last event: {QuestVisionStreamEvents.LastEventMessage}");
