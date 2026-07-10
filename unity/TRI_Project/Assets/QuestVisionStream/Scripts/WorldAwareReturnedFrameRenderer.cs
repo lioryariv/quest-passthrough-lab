@@ -10,6 +10,8 @@ namespace QuestVisionStream
         private enum ProjectionStyle
         {
             Adaptive,
+            CameraCorrectPlane,
+            CameraCylinder,
             FullViewShell,
             EnvironmentOnly
         }
@@ -25,6 +27,11 @@ namespace QuestVisionStream
         [SerializeField] private int gridColumns = 20;
         [SerializeField] private int gridRows = 14;
         [SerializeField] private float fallbackDepthMeters = 2.0f;
+        [SerializeField] private float cameraCorrectPlaneDistanceMeters = 1.0f;
+        [SerializeField] private float cameraCurvedCylinderRadiusMeters = 0.7f;
+        [SerializeField] private float cameraCurvedHorizontalOverfill = 1.35f;
+        [SerializeField] private float cameraCurvedVerticalOverfill = 1.1f;
+        [SerializeField] private bool forceOpaqueCurvedReplacement = true;
         [SerializeField] private float fullViewShellRadiusMeters = 0.85f;
         [SerializeField] private float fullViewFovScale = 1.35f;
         [SerializeField] private bool useEnvironmentRaycast = true;
@@ -111,7 +118,10 @@ namespace QuestVisionStream
                 return;
             }
 
-            var shouldRender = questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames &&
+            var displayMode = questVisionStreamEvents.CurrentDisplayMode;
+            var shouldRender =
+                               (displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
+                                displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames) &&
                                questVisionStreamEvents.ReturnedFrameTexture != null &&
                                questVisionStreamEvents.RemoteVideoTrackState == "frames-active";
             EnsureSurface();
@@ -142,10 +152,13 @@ namespace QuestVisionStream
             }
 
             _surfaceMaterial.mainTexture = questVisionStreamEvents.ReturnedFrameTexture;
+            var curvedReplacementActive = GetActiveProjectionStyle() == ProjectionStyle.CameraCylinder;
             var activeOpacity = anyDebugActive && hideSurfaceDuringVertexDebug
                 ? 0f
                 : anyDebugActive && dimSurfaceDuringVertexDebug
                     ? debugSurfaceOpacity
+                    : curvedReplacementActive && forceOpaqueCurvedReplacement
+                        ? 1f
                     : opacity;
             _surfaceMaterial.color = new Color(1f, 1f, 1f, activeOpacity);
 
@@ -303,6 +316,7 @@ namespace QuestVisionStream
             }
 
             var eye = webCamTextureManager.Eye;
+            var activeProjectionStyle = GetActiveProjectionStyle();
             var intrinsics = PassthroughCameraUtils.GetCameraIntrinsics(eye);
             var width = Mathf.Max(1, intrinsics.Resolution.x - 1);
             var height = Mathf.Max(1, intrinsics.Resolution.y - 1);
@@ -311,7 +325,19 @@ namespace QuestVisionStream
             var vertexColumns = columns + 1;
             _lastEnvironmentHitCount = 0;
 
-            if (projectionStyle == ProjectionStyle.FullViewShell)
+            if (activeProjectionStyle == ProjectionStyle.CameraCorrectPlane)
+            {
+                RebuildCameraCorrectPlane(eye, intrinsics, width, height, columns, rows, vertexColumns);
+                return;
+            }
+
+            if (activeProjectionStyle == ProjectionStyle.CameraCylinder)
+            {
+                RebuildCameraCylinder(eye, intrinsics, width, height, columns, rows, vertexColumns);
+                return;
+            }
+
+            if (activeProjectionStyle == ProjectionStyle.FullViewShell)
             {
                 RebuildFullViewShell(eye, intrinsics, width, height, columns, rows, vertexColumns);
                 return;
@@ -370,6 +396,10 @@ namespace QuestVisionStream
                 _mainCamera = Camera.main;
             }
 
+            var cameraCurvedMode = IsCameraCurvedMode();
+            var depthWarpEnabled = !cameraCurvedMode && enableDepthWarpOnFullViewShell;
+            var fovScale = cameraCurvedMode ? 1f : fullViewFovScale;
+
             var shellPose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
             LastPoseMode = "passthrough-camera";
 
@@ -382,7 +412,7 @@ namespace QuestVisionStream
             }
 
             var radius = Mathf.Max(0.2f, fullViewShellRadiusMeters);
-            LastProjectionMode = "full-view-shell";
+            LastProjectionMode = cameraCurvedMode ? "camera-curved-shell" : "full-view-shell";
 
             for (var row = 0; row <= rows; row++)
             {
@@ -396,11 +426,11 @@ namespace QuestVisionStream
                         Mathf.RoundToInt(u * width),
                         Mathf.RoundToInt(rayV * height));
 
-                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel, fullViewFovScale);
+                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel, fovScale);
                     var worldDirection = shellPose.rotation * cameraDirection;
                     var shellPoint = shellPose.position + worldDirection * radius;
 
-                    if (enableDepthWarpOnFullViewShell &&
+                    if (depthWarpEnabled &&
                         TryGetEnvironmentWorldPoint(
                             new Ray(shellPose.position, worldDirection.normalized),
                             out var warpedPoint))
@@ -445,6 +475,54 @@ namespace QuestVisionStream
             return new Vector3(x, y, 1f).normalized;
         }
 
+        private static Vector3 ImagePointToCameraPlanePoint(PassthroughCameraIntrinsics intrinsics, Vector2Int pixel, float planeDistanceMeters)
+        {
+            var fx = Mathf.Max(0.0001f, intrinsics.FocalLength.x);
+            var fy = Mathf.Max(0.0001f, intrinsics.FocalLength.y);
+            var cx = intrinsics.PrincipalPoint.x;
+            var cy = intrinsics.PrincipalPoint.y;
+
+            var x = (pixel.x - cx) / fx;
+            var y = (pixel.y - cy) / fy;
+            return new Vector3(x * planeDistanceMeters, y * planeDistanceMeters, planeDistanceMeters);
+        }
+
+        private static Vector3 IntersectCameraRayWithCylinder(Vector3 cameraDirection, float radius)
+        {
+            var horizontalMagnitude = Mathf.Sqrt(
+                cameraDirection.x * cameraDirection.x +
+                cameraDirection.z * cameraDirection.z);
+
+            if (horizontalMagnitude < 0.0001f)
+            {
+                return new Vector3(0f, 0f, radius);
+            }
+
+            var t = radius / horizontalMagnitude;
+            return cameraDirection * t;
+        }
+
+        private static Vector3 MapCameraRayToCurvedDome(
+            Vector3 cameraDirection,
+            float radius,
+            float horizontalOverfill,
+            float verticalOverfill)
+        {
+            var safeRadius = Mathf.Max(0.2f, radius);
+            var horizontalAngle = Mathf.Atan2(cameraDirection.x, cameraDirection.z) * Mathf.Max(0.5f, horizontalOverfill);
+            var verticalAngle = Mathf.Atan2(
+                cameraDirection.y,
+                Mathf.Max(0.0001f, Mathf.Sqrt(
+                    cameraDirection.x * cameraDirection.x +
+                    cameraDirection.z * cameraDirection.z))) * Mathf.Max(0.5f, verticalOverfill);
+
+            var cosVertical = Mathf.Cos(verticalAngle);
+            var x = Mathf.Sin(horizontalAngle) * cosVertical * safeRadius;
+            var y = Mathf.Sin(verticalAngle) * safeRadius;
+            var z = Mathf.Cos(horizontalAngle) * cosVertical * safeRadius;
+            return new Vector3(x, y, z);
+        }
+
         private void UpdatePassthroughVisibility(bool replacementActive)
         {
             if (_passthroughLayer == null)
@@ -462,6 +540,7 @@ namespace QuestVisionStream
 
         private void UpdateDepthSamples(PassthroughCameraEye eye, int width, int height)
         {
+            var activeProjectionStyle = GetActiveProjectionStyle();
             var sampleColumns = Mathf.Max(2, depthSampleColumns);
             var sampleRows = Mathf.Max(2, depthSampleRows);
             var sampleCount = sampleColumns * sampleRows;
@@ -485,7 +564,7 @@ namespace QuestVisionStream
                     var sampleIndex = row * sampleColumns + column;
                     _sampleDepths[sampleIndex] = fallbackDepthMeters + shellDepthOffsetMeters;
 
-                    if (projectionStyle != ProjectionStyle.FullViewShell &&
+                    if (activeProjectionStyle != ProjectionStyle.FullViewShell &&
                         !usePerVertexEnvironmentRaycast &&
                         TryGetEnvironmentWorldPoint(ray, out var worldPoint))
                     {
@@ -500,15 +579,139 @@ namespace QuestVisionStream
             }
         }
 
+        private ProjectionStyle GetActiveProjectionStyle()
+        {
+            if (questVisionStreamEvents != null &&
+                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames)
+            {
+                return ProjectionStyle.CameraCorrectPlane;
+            }
+
+            if (questVisionStreamEvents != null &&
+                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames)
+            {
+                return ProjectionStyle.CameraCylinder;
+            }
+
+            return projectionStyle;
+        }
+
+        private bool IsCameraCurvedMode()
+        {
+            return questVisionStreamEvents != null &&
+                   questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames;
+        }
+
+        private void RebuildCameraCorrectPlane(
+            PassthroughCameraEye eye,
+            PassthroughCameraIntrinsics intrinsics,
+            int width,
+            int height,
+            int columns,
+            int rows,
+            int vertexColumns)
+        {
+            var planePose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
+            var distance = Mathf.Max(0.1f, cameraCorrectPlaneDistanceMeters);
+            LastProjectionMode = "camera-plane";
+            LastPoseMode = "passthrough-camera";
+
+            for (var row = 0; row <= rows; row++)
+            {
+                for (var column = 0; column <= columns; column++)
+                {
+                    var vertexIndex = row * vertexColumns + column;
+                    var u = column / (float)columns;
+                    var v = row / (float)rows;
+                    var rayV = invertYAxisForCameraRay ? 1f - v : v;
+                    var pixel = new Vector2Int(
+                        Mathf.RoundToInt(u * width),
+                        Mathf.RoundToInt(rayV * height));
+
+                    var cameraPoint = ImagePointToCameraPlanePoint(intrinsics, pixel, distance);
+                    _vertices[vertexIndex] = planePose.position + planePose.rotation * cameraPoint;
+                    _lastVertexHitFlags[vertexIndex] = false;
+                }
+            }
+
+            _surfaceMesh.vertices = _vertices;
+            _surfaceMesh.uv = _uvs;
+            _surfaceMesh.triangles = _triangles;
+            _surfaceMesh.RecalculateNormals();
+            _surfaceMesh.RecalculateBounds();
+            UpdateDebugMarkers();
+            UpdateWireframeDebug();
+        }
+
+        private void RebuildCameraCylinder(
+            PassthroughCameraEye eye,
+            PassthroughCameraIntrinsics intrinsics,
+            int width,
+            int height,
+            int columns,
+            int rows,
+            int vertexColumns)
+        {
+            var cylinderPose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
+            var radius = Mathf.Max(0.2f, cameraCurvedCylinderRadiusMeters);
+            LastProjectionMode = "camera-dome-overfill";
+            LastPoseMode = "passthrough-camera";
+
+            for (var row = 0; row <= rows; row++)
+            {
+                for (var column = 0; column <= columns; column++)
+                {
+                    var vertexIndex = row * vertexColumns + column;
+                    var u = column / (float)columns;
+                    var v = row / (float)rows;
+                    var rayV = invertYAxisForCameraRay ? 1f - v : v;
+                    var pixel = new Vector2Int(
+                        Mathf.RoundToInt(u * width),
+                        Mathf.RoundToInt(rayV * height));
+
+                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel, 1f);
+                    var cameraPoint = MapCameraRayToCurvedDome(
+                        cameraDirection,
+                        radius,
+                        cameraCurvedHorizontalOverfill,
+                        cameraCurvedVerticalOverfill);
+                    _vertices[vertexIndex] = cylinderPose.position + cylinderPose.rotation * cameraPoint;
+                    _lastVertexHitFlags[vertexIndex] = false;
+                }
+            }
+
+            _surfaceMesh.vertices = _vertices;
+            _surfaceMesh.uv = _uvs;
+            _surfaceMesh.triangles = _triangles;
+            _surfaceMesh.RecalculateNormals();
+            _surfaceMesh.RecalculateBounds();
+            UpdateDebugMarkers();
+            UpdateWireframeDebug();
+        }
+
         private void UpdateProjectionModeFromHits()
         {
-            if (projectionStyle == ProjectionStyle.FullViewShell)
+            var activeProjectionStyle = GetActiveProjectionStyle();
+
+            if (activeProjectionStyle == ProjectionStyle.CameraCorrectPlane)
+            {
+                LastProjectionMode = "camera-plane";
+                return;
+            }
+
+            if (activeProjectionStyle == ProjectionStyle.CameraCylinder)
+            {
+                LastProjectionMode = "camera-dome-overfill";
+                return;
+            }
+
+            if (activeProjectionStyle == ProjectionStyle.FullViewShell)
             {
                 LastProjectionMode = _lastEnvironmentHitCount >= minEnvironmentHits ? "full-view-depth-shell" : "full-view-shell";
                 return;
             }
 
-            if (projectionStyle == ProjectionStyle.EnvironmentOnly)
+            if (activeProjectionStyle == ProjectionStyle.EnvironmentOnly)
             {
                 LastProjectionMode = _lastEnvironmentHitCount > 0 ? "depth-raycast" : "depth-miss";
                 return;
@@ -587,11 +790,16 @@ namespace QuestVisionStream
             }
 
             var scenePermission = environmentRaycast != null && environmentRaycast.HasScenePermission();
-            var warpActive = projectionStyle == ProjectionStyle.FullViewShell
-                ? enableDepthWarpOnFullViewShell && _lastEnvironmentHitCount > 0
+            var activeProjectionStyle = GetActiveProjectionStyle();
+            var warpActive = activeProjectionStyle == ProjectionStyle.FullViewShell
+                ? !IsCameraCurvedMode() && enableDepthWarpOnFullViewShell && _lastEnvironmentHitCount > 0
                 : useEnvironmentRaycast && _lastEnvironmentHitCount > 0;
             var meshSize = $"{Mathf.Max(2, gridColumns)}x{Mathf.Max(2, gridRows)}";
-            var projectionDetails = projectionStyle == ProjectionStyle.FullViewShell
+            var projectionDetails = activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
+                ? $"Plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, exact intrinsics FOV plane\n"
+                : activeProjectionStyle == ProjectionStyle.CameraCylinder
+                ? $"Dome radius: {cameraCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}, opaque: {forceOpaqueCurvedReplacement}\n"
+                : activeProjectionStyle == ProjectionStyle.FullViewShell
                 ? $"Shell radius: {fullViewShellRadiusMeters:0.00}m, FOV scale: {fullViewFovScale:0.00}, depth warp: {enableDepthWarpOnFullViewShell}\n"
                 : usePerVertexEnvironmentRaycast
                     ? "Depth source: per-vertex depth raycast\n"
@@ -600,7 +808,11 @@ namespace QuestVisionStream
                 ? questVisionStreamEvents.RemoteVideoTrackState
                 : "unknown";
             _statusText.text =
-                "World-aware mode\n" +
+                (activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
+                    ? "Camera-plane mode\n"
+                    : activeProjectionStyle == ProjectionStyle.CameraCylinder
+                        ? "Camera-curved mode\n"
+                        : "World-aware mode\n") +
                 $"Projection: {LastProjectionMode}\n" +
                 $"Pose source: {LastPoseMode}\n" +
                 projectionDetails +

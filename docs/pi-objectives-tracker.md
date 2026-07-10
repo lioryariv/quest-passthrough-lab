@@ -108,6 +108,21 @@ PI ask:
 Status:
 - attempted, not yet proven satisfactory
 
+Current implementation branch:
+- add a separate `camera-plane` intercepted mode
+- this mode is intentionally simpler than the world-aware shell:
+  - one returned frame
+  - projected onto a plane
+  - plane pose taken from passthrough camera extrinsics
+  - plane shape derived from passthrough camera intrinsics / FOV
+- add a main `camera-curved` intercepted mode
+  - one returned frame
+  - projected onto a cylinder from passthrough camera rays
+  - intended as the cleaner wide-FOV benchmark than the older shell-style reprojection
+- this is the cleanest direct answer to the PI request:
+  - "project them on a plane"
+  - "make sure the plane has the correct field of view"
+
 Core question to verify honestly:
 - can the current public API path produce a result that is more than "just a flat panel" in practice?
 

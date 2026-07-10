@@ -1911,9 +1911,14 @@ MonoBehaviour:
   environmentRaycast: {fileID: 0}
   autoCreateSurface: 1
   projectionStyle: 1
-  gridColumns: 28
-  gridRows: 20
+  gridColumns: 40
+  gridRows: 28
   fallbackDepthMeters: 2
+  cameraCorrectPlaneDistanceMeters: 1
+  cameraCurvedCylinderRadiusMeters: 0.32
+  cameraCurvedHorizontalOverfill: 1.95
+  cameraCurvedVerticalOverfill: 1.45
+  forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
   fullViewFovScale: 1
   useEnvironmentRaycast: 1

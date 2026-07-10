@@ -11,8 +11,9 @@ namespace QuestVisionStream
         {
             PassthroughPreview,
             ReturnedFrames,
-            MetadataOnly,
-            WorldAwareReturnedFrames
+            WorldAwareReturnedFrames,
+            CameraCorrectPlaneReturnedFrames,
+            MetadataOnly
         }
 
         public enum ReturnedFrameTransportMode
@@ -141,11 +142,15 @@ namespace QuestVisionStream
                 }
                 else if (IsKeyPressed(KeyCode.Alpha3))
                 {
-                    SetDisplayMode(DisplayMode.MetadataOnly);
+                    SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
                 }
                 else if (IsKeyPressed(KeyCode.Alpha4))
                 {
-                    SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
+                    SetDisplayMode(DisplayMode.CameraCorrectPlaneReturnedFrames);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha5))
+                {
+                    SetDisplayMode(DisplayMode.MetadataOnly);
                 }
             }
 
@@ -262,7 +267,9 @@ namespace QuestVisionStream
                         _lastVideoFrameReceivedAt = Time.unscaledTime;
                         _videoFramesSeen++;
                         _returnedFrameSource = "data-channel";
-                        if (displayMode == DisplayMode.ReturnedFrames || displayMode == DisplayMode.WorldAwareReturnedFrames)
+                        if (displayMode == DisplayMode.ReturnedFrames ||
+                            displayMode == DisplayMode.CameraCorrectPlaneReturnedFrames ||
+                            displayMode == DisplayMode.WorldAwareReturnedFrames)
                         {
                             DisplayVideoFrame(payload);
                         }
@@ -828,13 +835,14 @@ namespace QuestVisionStream
             {
                 DisplayMode.PassthroughPreview => "normal view",
                 DisplayMode.ReturnedFrames => "return view (flat)",
-                DisplayMode.WorldAwareReturnedFrames => "return view (world-aware)",
+                DisplayMode.WorldAwareReturnedFrames => "return view (curved)",
+                DisplayMode.CameraCorrectPlaneReturnedFrames => "return view (camera-plane debug)",
                 DisplayMode.MetadataOnly => "metadata only",
                 _ => displayMode.ToString()
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> world-aware"
+                ? "Left or right thumbstick click: cycle normal -> flat -> curved"
                 : "Toggle disabled";
 
             _comparisonText.text =
@@ -884,7 +892,9 @@ namespace QuestVisionStream
 
             if (_createdCanvas != null)
             {
-                _createdCanvas.gameObject.SetActive(displayMode != DisplayMode.WorldAwareReturnedFrames);
+                _createdCanvas.gameObject.SetActive(
+                    displayMode != DisplayMode.WorldAwareReturnedFrames &&
+                    displayMode != DisplayMode.CameraCorrectPlaneReturnedFrames);
             }
 
             if (returnedFrameRawImage != null)
@@ -1002,7 +1012,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Flat  3 Metadata  4 World";
+                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Metadata";
 
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }
