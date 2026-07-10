@@ -10,7 +10,11 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 - laptop-side QuestVisionStream server can receive/process frames
 - result data can flow back into Unity
 - returned JPEG video frames can be displayed in Unity when the server is run in `--return-mode frames` or `--return-mode both`
-- current default tuning uses a Quest send resolution capped near `1280x960` and a laptop return width of `1280`
+- current stable baseline uses:
+  - Quest send path at `640x360 @ 15 FPS`
+  - laptop return path via `WebRTC return video track`
+  - laptop benchmark server command:
+    - `python3 server.py --processor identity --return-mode frames --return-video-path webrtc --return-max-width 640`
 
 ## Repo locations
 
@@ -54,10 +58,9 @@ python3 server.py --processor yolo --return-mode both --return-max-width 1280 --
 Useful first-pass test variants:
 
 ```bash
-python3 server.py --processor identity --return-mode frames --return-max-width 1280 --jpeg-quality 85
-python3 server.py --processor identity --return-mode frames --return-video-path data --data-channel-frame-transport binary --return-format png --return-max-width 1280
-python3 server.py --processor edge --return-mode frames --return-max-width 1280 --jpeg-quality 85
-python3 server.py --processor yolo --return-mode both --return-max-width 1280 --jpeg-quality 85
+python3 server.py --processor identity --return-mode frames --return-video-path webrtc --return-max-width 640
+python3 server.py --processor edge --return-mode frames --return-video-path webrtc --return-max-width 640
+python3 server.py --processor yolo --return-mode both --return-video-path webrtc --return-max-width 640
 ```
 
 Expected behavior:
@@ -162,6 +165,46 @@ wss://70e1-50-147-174-194.ngrok-free.app
    - `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 4. Use `Build And Run`.
 5. Put the headset on and keep the app focused.
+
+## Stereo per-eye prototype
+
+This is a new local prototype for the PI's stereo request. It does not yet route both eyes through the laptop pipeline. Its purpose is to verify:
+
+- whether both passthrough RGB views can be captured at once
+- whether they can be projected on camera-correct planes
+- whether left-eye image can be shown only to the left eye and right-eye image only to the right eye
+
+Current new components:
+
+- `Assets/QuestVisionStream/Scripts/StereoPassthroughCameraManager.cs`
+- `Assets/QuestVisionStream/Scripts/StereoPerEyeProjectionRenderer.cs`
+- `Assets/QuestVisionStream/Shaders/PerEyeTexture.shader`
+
+Minimal setup:
+
+1. In the active Quest scene, add a GameObject such as `StereoPassthroughRoot`.
+2. Add:
+   - `PassthroughCameraPermissions`
+   - `StereoPassthroughCameraManager`
+   - `StereoPerEyeProjectionRenderer`
+3. Make sure an `OVRPassthroughLayer` is present and passthrough is enabled in the scene.
+4. Build and run on Quest.
+
+Expected result:
+
+- one camera-correct plane per passthrough eye
+- left image visible only to the left eye
+- right image visible only to the right eye
+- plane placement based on the matching passthrough camera extrinsics and FOV
+
+What this prototype is for:
+
+- verifying stereo access and per-eye reprojection feasibility first
+
+What it is not yet:
+
+- not yet the full laptop round-trip stereo pipeline
+- not yet a world-aware mesh reprojection path
 
 Important:
 

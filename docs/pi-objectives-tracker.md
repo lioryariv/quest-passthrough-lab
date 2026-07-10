@@ -229,6 +229,24 @@ Deliverables:
 - identity return path verified
 - brief notes on current quality, latency, and alignment gaps
 
+Current status:
+- baseline is working well enough to move on
+
+Current verified baseline:
+- direct/intercepted toggle is working again
+- Quest send path is currently `640x360 @ 15 FPS`
+- laptop benchmark path is:
+  - `processor = identity`
+  - `return-mode = frames`
+  - `return-video-path = webrtc`
+- current expected good headset overlay state is:
+  - `Remote track: frames-active`
+  - `Return path: webrtc-track`
+
+Known remaining gap:
+- intercepted mode is functional, but still visibly different from direct mode in image quality and world-aware rendering behavior
+- for now that quality gap is recorded, not treated as the only blocking task
+
 ### Priority 2
 
 Verify the stereo question.
@@ -333,6 +351,51 @@ Success criteria:
   - partially, API exposes them but current path cannot acquire both simultaneously
   - no, current supported path is effectively single-view
 
+Current repo-based answer:
+- partially
+
+What is already true in the repo:
+- Meta's passthrough sample utilities expose distinct left and right passthrough cameras
+- each eye has its own:
+  - camera id
+  - intrinsics
+  - world pose / extrinsics
+- this is visible in:
+  - `PassthroughCameraUtils`
+  - `PassthroughCameraEye.Left`
+  - `PassthroughCameraEye.Right`
+
+What is not true yet:
+- the current `WebCamTextureManager` path is single-camera
+- it explicitly asserts that only one `WebCamTextureManager` instance may exist at a time
+- the current QuestVisionStream pipeline therefore remains mono today
+
+Smallest stereo milestone now recommended:
+- do not aim for full stereo world-aware reprojection first
+- first aim for camera-correct per-eye plane rendering:
+  - capture left RGB
+  - capture right RGB
+  - stream both views
+  - return both views
+  - render left image only to left eye
+  - render right image only to right eye
+  - size and place each plane using the matching camera intrinsics and pose
+
+Why this milestone matters:
+- it is exactly the intermediate result the PI asked for
+- it is much easier to verify than full 3D reprojection
+- it will tell us whether stereo alone closes a meaningful part of the gap versus the current mono returned mode
+
+Current implementation started:
+- `StereoPassthroughCameraManager`
+  - attempts simultaneous left-eye and right-eye `WebCamTexture` capture
+- `StereoPerEyeProjectionRenderer`
+  - creates a left-eye plane and right-eye plane
+  - places each plane using the matching passthrough camera pose and intrinsics-derived FOV
+  - uses one texture only for the left eye and one only for the right eye
+- `PerEyeTexture.shader`
+  - hides each plane from the opposite eye in stereo rendering
+
 ### Chunk 3. Verify depth access
 
 Goal:
@@ -376,6 +439,19 @@ Possible outcomes:
 - move to stereo intercepted mode if dual-view capture is possible
 - add depth-assisted warping if usable depth is available
 - conclude that exact direct-mode equivalence is blocked by public APIs
+
+Current recommendation:
+- do not spend the next chunk on more blind quality tweaking
+- keep the current mono intercepted mode as the stable baseline
+- move next to:
+  - stereo / dual-view availability
+  - depth availability
+  - then a decision on whether the current architecture is too mono-limited for the PI goal
+
+Decision rule:
+- if only one usable RGB view is available and depth is limited, the current path is mainly a mono research baseline
+- if dual-view capture is practical, the next serious branch should become stereo intercepted mode
+- if usable synchronized depth is practical, test depth-assisted reprojection before any larger architecture pivot
 
 ## Notes For PI Communication
 

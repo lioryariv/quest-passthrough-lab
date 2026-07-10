@@ -17,12 +17,54 @@ As of July 9, 2026:
 - preferred benchmark mode is `flat return view`
 - preferred active return path is `WebRTC return video track`
 - current signaling tunnel in active testing has been `wss://d531-50-147-174-194.ngrok-free.app`
+- current laptop server baseline is:
+  - `python3 server.py --processor identity --return-mode frames --return-video-path webrtc --return-max-width 640`
+- current expected headset overlay signs are:
+  - `Remote track: frames-active`
+  - `Return path: webrtc-track`
+  - no white square on startup
+  - normal/flat/world-aware toggle working again
 
 Why this baseline exists:
 
 - `640x360` has been noticeably more stable than `960x540`
 - `960x540` has repeatedly increased lag and caused resolution drift / instability
 - `flat return view` is the cleanest benchmark for image quality before reprojection
+
+## Immediate next priorities
+
+Now that the connection path is working again, the next work should not be:
+
+- repeated random codec tweaking
+- repeated ngrok / stale-build debugging
+- repeated world-aware tuning without a clearer project decision
+
+The next work should be:
+
+1. keep this baseline documented and reproducible
+2. decide whether to stay on the current Quest-heavy returned-view pipeline or pivot toward a more PC-heavy architecture
+3. move to the next PI-facing technical objectives:
+   - depth availability
+   - stereo / two-view availability
+   - camera-correct per-eye reprojection experiments
+
+## Architecture decision framing
+
+Right now we have a working "intercepted mode" baseline, but not a direct-mode match.
+
+That means the next architecture question is:
+
+- do we keep pushing this current pipeline for incremental quality gains,
+- or do we treat it mainly as the transport/capture baseline and shift effort toward stereo + depth + camera-correct reprojection?
+
+Current recommendation:
+
+- keep the current pipeline as the reproducible baseline
+- stop spending large chunks of time on blind image-quality tweaking for now
+- spend the next implementation passes on:
+  - confirming whether both passthrough RGB views can be accessed together
+  - confirming what usable depth data is actually exposed
+  - designing the smallest stereo/per-eye reprojection prototype
 
 ## Long-term guardrails
 
