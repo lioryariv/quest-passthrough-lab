@@ -7,16 +7,17 @@ namespace QuestVisionStream
     public class StereoPassthroughCameraManager : MonoBehaviour
     {
         [SerializeField] private PassthroughCameraPermissions cameraPermissions;
+        [SerializeField] private WebCamTextureManager primaryCameraManager;
         [SerializeField] private Vector2Int requestedResolution;
         [SerializeField] private bool startOnEnable = true;
         private WebCamTexture _leftTexture;
         private WebCamTexture _rightTexture;
 
-        public WebCamTexture LeftTexture => _leftTexture;
-        public WebCamTexture RightTexture => _rightTexture;
-        public bool IsReady => _leftTexture != null && _rightTexture != null;
-        public Vector2Int LeftResolution => _leftTexture == null ? Vector2Int.zero : new Vector2Int(_leftTexture.width, _leftTexture.height);
-        public Vector2Int RightResolution => _rightTexture == null ? Vector2Int.zero : new Vector2Int(_rightTexture.width, _rightTexture.height);
+        public WebCamTexture LeftTexture => GetTextureForEye(PassthroughCameraEye.Left);
+        public WebCamTexture RightTexture => GetTextureForEye(PassthroughCameraEye.Right);
+        public bool IsReady => IsTextureReady(LeftTexture) && IsTextureReady(RightTexture);
+        public Vector2Int LeftResolution => DescribeResolution(LeftTexture);
+        public Vector2Int RightResolution => DescribeResolution(RightTexture);
 
         private Coroutine _initializeCoroutine;
         private bool _askedForPermissions;
@@ -26,6 +27,11 @@ namespace QuestVisionStream
             if (cameraPermissions == null)
             {
                 cameraPermissions = GetComponent<PassthroughCameraPermissions>();
+            }
+
+            if (primaryCameraManager == null)
+            {
+                primaryCameraManager = FindFirstObjectByType<WebCamTextureManager>();
             }
 
             AskPermissionsIfNeeded();
@@ -54,6 +60,27 @@ namespace QuestVisionStream
 
         private void OnDisable()
         {
+            StopCapture();
+        }
+
+        public WebCamTexture GetTextureForEye(PassthroughCameraEye eye)
+        {
+            var primaryTexture = GetPrimaryTextureForEye(eye);
+            if (primaryTexture != null)
+            {
+                return primaryTexture;
+            }
+
+            return eye == PassthroughCameraEye.Left ? _leftTexture : _rightTexture;
+        }
+
+        public void EnsureStarted()
+        {
+            StartInitializationIfNeeded();
+        }
+
+        public void StopCapture()
+        {
             if (_initializeCoroutine != null)
             {
                 StopCoroutine(_initializeCoroutine);
@@ -62,11 +89,6 @@ namespace QuestVisionStream
 
             StopAndDestroyTexture(ref _leftTexture);
             StopAndDestroyTexture(ref _rightTexture);
-        }
-
-        public WebCamTexture GetTextureForEye(PassthroughCameraEye eye)
-        {
-            return eye == PassthroughCameraEye.Left ? _leftTexture : _rightTexture;
         }
 
         private void AskPermissionsIfNeeded()
@@ -135,7 +157,7 @@ namespace QuestVisionStream
 
                 Debug.Log(
                     "StereoPassthroughCameraManager: stereo passthrough ready " +
-                    $"left={_leftTexture.width}x{_leftTexture.height} right={_rightTexture.width}x{_rightTexture.height}");
+                    $"left={DescribeTexture(LeftTexture)} right={DescribeTexture(RightTexture)}");
                 _initializeCoroutine = null;
                 yield break;
             }
@@ -146,6 +168,12 @@ namespace QuestVisionStream
             WebCamDevice[] devices,
             ref WebCamTexture targetTexture)
         {
+            var primaryTexture = GetPrimaryTextureForEye(eye);
+            if (primaryTexture != null)
+            {
+                return IsTextureReady(primaryTexture);
+            }
+
             if (targetTexture != null)
             {
                 return targetTexture.isPlaying;
@@ -193,6 +221,30 @@ namespace QuestVisionStream
 
             Destroy(texture);
             texture = null;
+        }
+
+        private WebCamTexture GetPrimaryTextureForEye(PassthroughCameraEye eye)
+        {
+            return primaryCameraManager != null &&
+                   primaryCameraManager.Eye == eye &&
+                   primaryCameraManager.WebCamTexture != null
+                ? primaryCameraManager.WebCamTexture
+                : null;
+        }
+
+        private static bool IsTextureReady(WebCamTexture texture)
+        {
+            return texture != null && texture.isPlaying && texture.width > 32 && texture.height > 32;
+        }
+
+        private static Vector2Int DescribeResolution(WebCamTexture texture)
+        {
+            return texture == null ? Vector2Int.zero : new Vector2Int(texture.width, texture.height);
+        }
+
+        private static string DescribeTexture(WebCamTexture texture)
+        {
+            return texture == null ? "none" : $"{texture.width}x{texture.height}";
         }
     }
 }

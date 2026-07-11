@@ -14,7 +14,10 @@ namespace QuestVisionStream
             WorldAwareReturnedFrames,
             CameraCorrectPlaneReturnedFrames,
             DepthMapView,
-            MetadataOnly
+            MetadataOnly,
+            StereoPerEyePassthrough,
+            StereoPerEyeCurvedPassthrough,
+            CurvedFlatPanelReturnedFrames
         }
 
         public enum ReturnedFrameTransportMode
@@ -29,6 +32,9 @@ namespace QuestVisionStream
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
         public Texture ReturnedFrameDisplayTexture => _externalReturnedFrameTexture != null ? _externalReturnedFrameTexture : _returnedFrameTexture;
         public DisplayMode CurrentDisplayMode => displayMode;
+        public float ReturnedFrameDistanceMeters => returnedFrameDistanceMeters;
+        public float ReturnedFrameWidthMeters => returnedFrameWidthMeters;
+        public float ReturnedFrameVerticalOffsetMeters => returnedFrameVerticalOffsetMeters;
         public string RemoteVideoTrackState => _remoteVideoTrackState;
         public bool HasLiveReturnedFrames => _hasDisplayedReturnedFrame;
         public bool IsPeerConnectionActive => _peerConnectionActive;
@@ -139,6 +145,8 @@ namespace QuestVisionStream
 
         private void Update()
         {
+            HandleQuestStereoModeShortcuts();
+
             if (allowQuestComparisonToggle && (
                 OVRInput.GetDown(OVRInput.RawButton.RThumbstick) ||
                 OVRInput.GetDown(OVRInput.RawButton.LThumbstick) ||
@@ -174,6 +182,18 @@ namespace QuestVisionStream
                 {
                     SetDisplayMode(DisplayMode.MetadataOnly);
                 }
+                else if (IsKeyPressed(KeyCode.Alpha7))
+                {
+                    SetDisplayMode(DisplayMode.StereoPerEyePassthrough);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha8))
+                {
+                    SetDisplayMode(DisplayMode.StereoPerEyeCurvedPassthrough);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha9))
+                {
+                    SetDisplayMode(DisplayMode.CurvedFlatPanelReturnedFrames);
+                }
             }
 
             HandleRuntimeProcessorCycling();
@@ -183,6 +203,22 @@ namespace QuestVisionStream
             UpdateRemoteTrackWatchdog();
             UpdateStatsText();
             UpdateComparisonText();
+        }
+
+        private void HandleQuestStereoModeShortcuts()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (OVRInput.GetDown(OVRInput.Button.Three))
+            {
+                SetDisplayMode(DisplayMode.StereoPerEyePassthrough);
+                return;
+            }
+
+            if (OVRInput.GetDown(OVRInput.Button.Four))
+            {
+                SetDisplayMode(DisplayMode.StereoPerEyeCurvedPassthrough);
+            }
+#endif
         }
 
         public void SetDisplayMode(DisplayMode mode)
@@ -196,7 +232,10 @@ namespace QuestVisionStream
         {
             SetDisplayMode(
                 displayMode == DisplayMode.CameraCorrectPlaneReturnedFrames ||
-                displayMode == DisplayMode.WorldAwareReturnedFrames
+                displayMode == DisplayMode.CurvedFlatPanelReturnedFrames ||
+                displayMode == DisplayMode.WorldAwareReturnedFrames ||
+                displayMode == DisplayMode.StereoPerEyePassthrough ||
+                displayMode == DisplayMode.StereoPerEyeCurvedPassthrough
                     ? DisplayMode.PassthroughPreview
                     : DisplayMode.WorldAwareReturnedFrames);
         }
@@ -209,6 +248,9 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.ReturnedFrames);
                     break;
                 case DisplayMode.ReturnedFrames:
+                    SetDisplayMode(DisplayMode.CurvedFlatPanelReturnedFrames);
+                    break;
+                case DisplayMode.CurvedFlatPanelReturnedFrames:
                     SetDisplayMode(DisplayMode.CameraCorrectPlaneReturnedFrames);
                     break;
                 case DisplayMode.CameraCorrectPlaneReturnedFrames:
@@ -216,6 +258,9 @@ namespace QuestVisionStream
                     break;
                 case DisplayMode.WorldAwareReturnedFrames:
                     SetDisplayMode(DisplayMode.DepthMapView);
+                    break;
+                case DisplayMode.DepthMapView:
+                    SetDisplayMode(DisplayMode.PassthroughPreview);
                     break;
                 default:
                     SetDisplayMode(DisplayMode.PassthroughPreview);
@@ -986,15 +1031,18 @@ namespace QuestVisionStream
             {
                 DisplayMode.PassthroughPreview => "normal view",
                 DisplayMode.ReturnedFrames => "return view (flat)",
+                DisplayMode.CurvedFlatPanelReturnedFrames => "return view (flat curved panel)",
                 DisplayMode.WorldAwareReturnedFrames => "return view (curved)",
                 DisplayMode.CameraCorrectPlaneReturnedFrames => "return view (camera-plane debug)",
                 DisplayMode.DepthMapView => "depth map view",
+                DisplayMode.StereoPerEyePassthrough => "stereo passthrough (local debug)",
+                DisplayMode.StereoPerEyeCurvedPassthrough => "stereo curved (local debug)",
                 DisplayMode.MetadataOnly => "metadata only",
                 _ => displayMode.ToString()
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> plane -> curved -> depth"
+                ? "Left or right thumbstick click: cycle normal -> flat -> flat-curved -> plane -> curved -> depth"
                 : "Toggle disabled";
 
             var processorHint = allowQuestProcessorCycling
@@ -1004,6 +1052,7 @@ namespace QuestVisionStream
             _comparisonText.text =
                 $"View: {modeLabel}\n" +
                 $"{controlHint}\n" +
+                "X: stereo plane | Y: stereo curved\n" +
                 processorHint;
         }
 
@@ -1049,17 +1098,16 @@ namespace QuestVisionStream
 
             if (_createdCanvas != null)
             {
-                _createdCanvas.gameObject.SetActive(
-                    displayMode != DisplayMode.WorldAwareReturnedFrames &&
-                    displayMode != DisplayMode.CameraCorrectPlaneReturnedFrames &&
-                    displayMode != DisplayMode.DepthMapView);
+                // Keep the receiver canvas alive even when flat view is hidden so the
+                // WebRTC video sink continues updating for camera-plane / curved modes.
+                _createdCanvas.gameObject.SetActive(true);
             }
 
             if (returnedFrameRawImage != null)
             {
                 var shouldShowReturnedImage = displayMode == DisplayMode.ReturnedFrames && HasReturnedFrameToShow();
                 var displayTexture = HasReturnedFrameToShow() ? ReturnedFrameDisplayTexture : null;
-                returnedFrameRawImage.enabled = shouldShowReturnedImage;
+                returnedFrameRawImage.enabled = true;
                 ApplyReturnedFrameUvRect();
                 returnedFrameRawImage.color = shouldShowReturnedImage
                     ? new Color(1f, 1f, 1f, returnedFrameOpacity)
@@ -1079,7 +1127,7 @@ namespace QuestVisionStream
 
             if (_statsText != null)
             {
-                _statsText.enabled = showStatsOverlay;
+                _statsText.enabled = showStatsOverlay && displayMode == DisplayMode.ReturnedFrames;
             }
         }
 
@@ -1172,7 +1220,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata";
+                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurved | X StereoPlane | Y StereoCurved";
 
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }

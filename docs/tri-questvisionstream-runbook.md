@@ -34,6 +34,18 @@ This is the current working path for running the Quest passthrough -> laptop -> 
 - Recommended Python version: `3.10.x`
 - ngrok or another public TLS tunnel that gives a `wss://...` URL
 
+## Daily session flow
+
+Recommended order:
+
+1. Start the laptop server.
+2. Start ngrok on port `3000`.
+3. Copy the current live `wss://...` URL into Unity if it changed.
+4. Open `unity/TRI_Project`.
+5. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
+6. Build and run.
+7. When done, quit the Quest app, stop the laptop server, and stop ngrok.
+
 ## Run the laptop side
 
 The server must be running before the headset app tries to connect.
@@ -145,17 +157,7 @@ Relevant files:
 
 If ngrok changes, rebuild after updating the URL.
 
-Current active test URL:
-
-```text
-wss://d531-50-147-174-194.ngrok-free.app
-```
-
-The value stored in the prefab should be the secure public host, for example:
-
-```text
-wss://70e1-50-147-174-194.ngrok-free.app
-```
+Do not rely on older stored ngrok URLs in docs or screenshots. Always use the current live `wss://...` host from the ngrok session you started today.
 
 ## Build and run
 
@@ -165,6 +167,21 @@ wss://70e1-50-147-174-194.ngrok-free.app
    - `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 4. Use `Build And Run`.
 5. Put the headset on and keep the app focused.
+
+## Shutdown / cleanup
+
+When you stop for the day:
+
+1. Quit the app on the Quest.
+2. Stop the laptop server terminal with `Ctrl+C`.
+3. Stop the ngrok terminal with `Ctrl+C`.
+4. Optional check:
+
+```bash
+lsof -nP -iTCP:3000 -sTCP:LISTEN
+```
+
+If nothing prints, the local server is fully stopped.
 
 ## Stereo per-eye prototype
 

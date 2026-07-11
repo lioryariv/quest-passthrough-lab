@@ -49,14 +49,14 @@ MonoBehaviour:
   passthroughCameraManager: {fileID: 0}
   localPreviewRawImage: {fileID: 0}
   webRtcConnection: {fileID: 5010020030040050060}
-  signalingServerUrl: wss://c2a7-50-147-174-194.ngrok-free.app
-  streamResolution: {x: 1600, y: 900}
+  signalingServerUrl: wss://8238-50-147-174-194.ngrok-free.app
+  streamResolution: {x: 1280, y: 960}
   preservePassthroughAspect: 1
   autoConnect: 1
   flipReceivedVideoVertically: 1
   videoMinBitrateBps: 2000000
-  videoMaxBitrateBps: 8000000
-  videoMaxFramerate: 30
+  videoMaxBitrateBps: 6000000
+  videoMaxFramerate: 24
   streamingCamera: {fileID: 0}
   captureRenderer: {fileID: 0}
   capturePlaneDistance: 1
@@ -100,7 +100,7 @@ MonoBehaviour:
   MirageWebSocket: wss://api3.decart.ai/v1/stream-trial?model=mirage
   LucyWebSocket: wss://api3.decart.ai/v1/stream-trial?model=lucy_v2v_720p_rt
   UseCustomWebSocketEndpoint: 1
-  CustomWebSocketEndpoint: wss://c2a7-50-147-174-194.ngrok-free.app
+  CustomWebSocketEndpoint: wss://8238-50-147-174-194.ngrok-free.app
   UseLucyModel: 0
   StunServerAddress: stun:stun.l.google.com:19302
   LocalPeerId: PeerId
@@ -110,8 +110,8 @@ MonoBehaviour:
   ShowLogs: 1
   PreferVP8Codec: 1
   VideoMinBitrateBps: 2000000
-  VideoMaxBitrateBps: 8000000
-  VideoMaxFramerate: 30
+  VideoMaxBitrateBps: 6000000
+  VideoMaxFramerate: 24
   UseImmersiveSetup: 0
   experimentalSupportFor6DOF: 0
   experimentalSpectatorCam6DOF: {fileID: 0}

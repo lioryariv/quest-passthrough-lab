@@ -1915,9 +1915,9 @@ MonoBehaviour:
   gridRows: 28
   fallbackDepthMeters: 2
   cameraCorrectPlaneDistanceMeters: 1
-  cameraCurvedCylinderRadiusMeters: 0.85
-  cameraCurvedHorizontalOverfill: 1.2
-  cameraCurvedVerticalOverfill: 1.4
+  cameraCurvedCylinderRadiusMeters: 1
+  cameraCurvedHorizontalOverfill: 1.5
+  cameraCurvedVerticalOverfill: 1.6
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
   fullViewFovScale: 1.55
@@ -2012,8 +2012,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   cameraPermissions: {fileID: 2055409022}
+  primaryCameraManager: {fileID: 0}
   requestedResolution: {x: 0, y: 0}
-  startOnEnable: 1
+  startOnEnable: 0
 --- !u!114 &2055409024
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2021,26 +2022,27 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2055409021}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 44f280eea1604caab762a25122d7f6ca, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  questVisionStreamEvents: {fileID: 0}
   stereoCameraManager: {fileID: 2055409023}
   perEyeShader: {fileID: 4800000, guid: d9475cc45c734e41b65aa72ae5013171, type: 3}
-  placementMode: 1
+  placementMode: 0
   planeDistanceMeters: 1
   headLockedHorizontalOffsetMeters: 0.18
   headLockedVerticalOffsetMeters: 0
   headLockedPlaneWidthMeters: 1.2
   centerHeadLockedDebugPlanes: 1
-  opacity: 0.8
-  hideNativePassthrough: 1
-  showDebugOverlay: 1
-  flipVertical: 1
+  opacity: 1
+  hideNativePassthrough: 0
+  showDebugOverlay: 0
+  flipVertical: 0
   flipHorizontal: 0
-  leftEyeTint: {r: 1, g: 0.45, b: 0.45, a: 1}
-  rightEyeTint: {r: 0.45, g: 0.75, b: 1, a: 1}
+  leftEyeTint: {r: 1, g: 1, b: 1, a: 1}
+  rightEyeTint: {r: 1, g: 1, b: 1, a: 1}
 --- !u!4 &2055409025
 Transform:
   m_ObjectHideFlags: 0
@@ -2162,7 +2164,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://c2a7-50-147-174-194.ngrok-free.app
+      value: wss://8238-50-147-174-194.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager

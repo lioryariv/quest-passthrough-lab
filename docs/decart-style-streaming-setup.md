@@ -1,186 +1,120 @@
 # Decart-Style Streaming Setup
 
-This guide switches the Quest send path from the current Android plugin path to the new Decart-style Unity WebRTC path while keeping the same laptop server and ngrok flow you already use.
+This is the current working Quest -> laptop -> Quest streaming setup.
 
-## What this changes
+It uses:
 
-- Old path:
-  - Quest passthrough `WebCamTexture`
-  - QuestVisionStream Android plugin
-  - laptop server
-- New path:
-  - Quest passthrough `WebCamTexture`
-  - Unity camera renders that texture onto a quad
-  - Decart `SimpleWebRTC` / Unity WebRTC captures that camera
-  - laptop server
+- Quest passthrough `WebCamTexture`
+- a Unity camera/quad capture bridge
+- Decart `SimpleWebRTC` / Unity WebRTC for the live send/return path
+- the local `QuestVisionStreamServer`
+- ngrok for the public `wss://...` signaling URL
 
-This is an alternate path for testing quality. It does not delete the old one.
+The old Android-plugin send path still exists in the repo for comparison and legacy code, but the current returned-video path is the Decart-style WebRTC return track.
 
-## Before you open Unity
+## Current working profile
 
-- Make sure `/Users/tyleryu/Repos/Decart-XR` still exists at that exact path.
-- The TRI project now references Decart's local packages directly from that repo.
-- Start from your existing working laptop + ngrok setup.
+Current Decart transport profile:
 
-## Laptop server
+- requested stream resolution: `1920 x 1080`
+- preserve passthrough aspect ratio: enabled
+- min bitrate: `3 Mbps`
+- max bitrate: `10 Mbps`
+- max framerate: `30 FPS`
 
-Run the laptop server with VP8, since the Decart path prefers VP8:
+Current headset display modes:
+
+- `normal view`
+- `return view (flat)`
+- `return view (camera-plane debug)`
+- `return view (curved)`
+- `depth map view`
+
+## Startup sequence
+
+Use this order at the start of a work session.
+
+### 1. Start the laptop server
 
 ```bash
 cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
-python server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
+/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
 ```
 
-If you want detections drawn into the returned stream:
+Useful variants:
 
 ```bash
-python server.py --processor yolo --return-mode both --return-video-path webrtc --webrtc-video-codec vp8
+/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor yolo --return-mode both --return-video-path webrtc --webrtc-video-codec vp8
+/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor edge --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
 ```
 
-Keep ngrok running exactly the same way you already do, and keep using the `wss://...` forwarding URL.
+### 2. Start ngrok
 
-## Unity import
+```bash
+ngrok http 3000
+```
+
+Copy the forwarded HTTPS host and use the matching `wss://...` URL in Unity.
+
+Example:
+
+```text
+https://abcd-12-34-56-78.ngrok-free.app
+```
+
+becomes:
+
+```text
+wss://abcd-12-34-56-78.ngrok-free.app
+```
+
+### 3. Open Unity
 
 Open:
 
 - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project`
 
-Unity should re-import because the manifest changed.
+Open scene:
 
-Expected new packages:
+- `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 
-- `com.unity.webrtc`
-- `com.endel.nativewebsocket`
-- `com.firedragongamestudio.simplewebrtc`
+### 4. Verify the signaling URL
 
-If Unity asks to restart after package import, let it restart.
+In the active `PCAVideoStreamer` prefab instance / Decart-style streamer path, make sure the current live `wss://...` ngrok URL is assigned.
 
-## Scene to edit
+Important:
+
+- ngrok URLs change
+- if the URL changes, update Unity before rebuilding
+
+### 5. Build and run
+
+1. Save the scene.
+2. Use `Build And Run`.
+3. Put the headset on and keep the app focused.
+4. Wait for passthrough permission and WebRTC connection.
+
+### 6. Basic headset checks
+
+- `normal view` should look like native passthrough
+- `return view (flat)` should show the raw returned Decart frame
+- `return view (camera-plane debug)` should use passthrough camera pose + FOV plane mapping
+- `return view (curved)` should use the curved cylinder path and fill the view
+
+## Unity scene notes
 
 Open:
 
 - `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 
-There is already a `PCAVideoStreamer` object in this scene. That is your old streaming path.
+Important runtime behavior:
 
-## Recommended testing setup
-
-Do not delete the old setup yet.
-
-Instead:
-
-1. Duplicate the existing `PCAVideoStreamer` GameObject in the hierarchy.
-2. Rename the duplicate to `DecartStyleStreamer`.
-3. Disable the original `PCAVideoStreamer` GameObject.
-4. On the duplicate, remove the `PCAVideoStreamer` component.
-5. Leave the `QuestVisionStreamEvents` component alone if it is still attached. It will not hurt anything, but it is not the main returned-video path for this test.
-
-## Add the Decart path components
-
-On the `DecartStyleStreamer` GameObject:
-
-1. Add component:
-   - `SimpleWebRTC.WebRTCConnection`
-2. Add component:
-   - `QuestVisionStream.DecartStylePassthroughStreamer`
-
-## Configure `DecartStylePassthroughStreamer`
-
-Set these fields:
-
-- `Passthrough Camera Manager`
-  - drag the `WebCamTextureManagerPrefab` instance from the scene into this field
-- `Web Rtc Connection`
-  - drag the `WebRTCConnection` component on the same GameObject into this field
-- `Signaling Server Url`
-  - paste your live ngrok `wss://...` URL
-- `Stream Resolution`
-  - start with `1280 x 720`
-- `Auto Connect`
-  - enabled
-
-You can leave `Local Preview Raw Image` empty for now.
-
-You can leave `Streaming Camera` and `Capture Renderer` empty.
-The script will create them automatically at runtime.
-
-## Configure `WebRTCConnection`
-
-Set these values on the `WebRTCConnection` component:
-
-- `Use Custom Web Socket Endpoint`
-  - enabled if Unity shows it
-- `Custom Web Socket Endpoint`
-  - same ngrok `wss://...` URL
-- `Is Video Audio Sender`
-  - enabled
-- `Is Video Audio Receiver`
-  - enabled
-- `Show Logs`
-  - enabled
-- `Prefer VP8 Codec`
-  - enabled
-- `Video Min Bitrate Bps`
-  - `1000000`
-- `Video Max Bitrate Bps`
-  - `4000000`
-- `Video Max Framerate`
-  - `30`
-- `Video Resolution`
-  - `1280 x 720`
-
-Do not worry if some of these fields are already being set by `DecartStylePassthroughStreamer` at runtime.
-
-## Important scene behavior
-
-The Decart-style path does not use the QuestVisionStream Android plugin to receive returned video.
-
-Instead:
-
-- `WebRTCConnection` will auto-create a world-space receiving canvas if none is assigned
-- the returned video should show up in front of the camera automatically
-
-So for the first test:
-
-- do not expect the old `QuestVisionStreamEvents` returned-frame surface to be the thing showing the returned video
-- expect a new flat world-space canvas created by `SimpleWebRTC`
-
-## Build and run
-
-1. Save the scene.
-2. Build and run to Quest.
-3. Wait for passthrough permission and camera startup.
-4. Watch the laptop server log for:
-   - Quest connected
-   - Offer
-   - Answer
-   - video track logs
-
-## What success looks like
-
-On the laptop:
-
-- you see WebRTC offer/answer complete
-- you see inbound video track logs
-- processing starts
-
-On the headset:
-
-- passthrough starts
-- a flat returned-video panel appears in front of you
+- the Decart-style path now drives the returned frame through the WebRTC return texture
+- `flat` is the raw returned frame reference
+- `camera-plane` is the PI-style pose/FOV benchmark
+- `curved` is the immersive wrapped-view benchmark
 
 ## If it fails
-
-### Unity compile errors after import
-
-Likely cause:
-
-- `com.unity.webrtc` did not import cleanly yet
-
-Try:
-
-- let Unity finish importing
-- restart Unity once
 
 ### No connection to laptop
 
@@ -188,44 +122,54 @@ Check:
 
 - the `wss://...` URL is current
 - ngrok is still running
-- the laptop server is running with `--webrtc-video-codec vp8`
+- the laptop server is running on port `3000`
 
 ### Connection opens but no returned video
 
 Check:
 
-- laptop server logs show `Track: video`
-- laptop server logs show `Processing started`
-- Unity inspector has both sender and receiver enabled on `WebRTCConnection`
+- laptop server logs show WebRTC offer/answer activity
+- the headset app stayed foregrounded
+- passthrough started successfully
 
-### Bad performance
+### Quality looks unchanged after a settings bump
 
-Back off to:
+Remember:
 
-- `960 x 540`
-- then `640 x 360`
+- transport changes apply on a fresh connection
+- quit the Quest app fully
+- rebuild / relaunch so the new WebRTC session negotiates with the updated settings
 
-before deciding the path is broken.
+## Shutdown / cleanup sequence
 
-## A/B testing plan
+When you are done for the day:
 
-To compare the old path vs the Decart path:
+1. Quit the app on the Quest.
+2. Stop the laptop server terminal with `Ctrl+C`.
+3. Stop the ngrok terminal with `Ctrl+C`.
 
-1. Test old `PCAVideoStreamer` with your current known-good setup.
-2. Disable old object, enable `DecartStyleStreamer`.
-3. Rebuild and compare:
-   - clarity
-   - latency
-   - stability
-   - frame rate
+Optional quick verification:
+
+```bash
+lsof -nP -iTCP:3000 -sTCP:LISTEN
+```
+
+If nothing prints, the laptop server is no longer listening.
+
+The latest Codex cleanup verified that both of these were stopped:
+
+- the local QuestVisionStream server on port `3000`
+- the ngrok tunnel forwarding port `3000`
 
 ## Files involved
 
 - Unity Decart bridge:
   - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/DecartStylePassthroughStreamer.cs`
+- Returned-view logic:
+  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs`
+- Curved / camera-plane renderer:
+  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs`
 - Decart WebRTC package:
   - `/Users/tyleryu/Repos/Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.firedragongamestudio.simplewebrtc/Runtime/Scripts/Connections/WebRTCConnection.cs`
-- Laptop signaling/server:
-  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer/webrtc_server.py`
 - Laptop launcher:
   - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer/server.py`

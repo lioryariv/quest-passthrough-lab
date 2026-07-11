@@ -20,13 +20,13 @@ namespace QuestVisionStream
         [Header("Decart-style WebRTC")]
         [SerializeField] private WebRTCConnection webRtcConnection;
         [SerializeField] private string signalingServerUrl = "wss://your-signaling-server.example.com";
-        [SerializeField] private Vector2Int streamResolution = new Vector2Int(1600, 900);
+        [SerializeField] private Vector2Int streamResolution = new Vector2Int(1280, 960);
         [SerializeField] private bool preservePassthroughAspect = true;
         [SerializeField] private bool autoConnect = true;
         [SerializeField] private bool flipReceivedVideoVertically = true;
         [SerializeField] private ulong videoMinBitrateBps = 2000000UL;
-        [SerializeField] private ulong videoMaxBitrateBps = 8000000UL;
-        [SerializeField] private uint videoMaxFramerate = 30U;
+        [SerializeField] private ulong videoMaxBitrateBps = 6000000UL;
+        [SerializeField] private uint videoMaxFramerate = 24U;
 
         [Header("Capture bridge")]
         [SerializeField] private Camera streamingCamera;
