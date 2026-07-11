@@ -1915,9 +1915,9 @@ MonoBehaviour:
   gridRows: 28
   fallbackDepthMeters: 2
   cameraCorrectPlaneDistanceMeters: 1
-  cameraCurvedCylinderRadiusMeters: 0.32
-  cameraCurvedHorizontalOverfill: 1.95
-  cameraCurvedVerticalOverfill: 1.45
+  cameraCurvedCylinderRadiusMeters: 0.35
+  cameraCurvedHorizontalOverfill: 1.8
+  cameraCurvedVerticalOverfill: 1.5
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
   fullViewFovScale: 1
@@ -1933,8 +1933,8 @@ MonoBehaviour:
   depthSampleRows: 3
   minEnvironmentHits: 8
   followHeadPose: 0
-  usePerVertexEnvironmentRaycast: 1
-  enableDepthWarpOnFullViewShell: 1
+  usePerVertexEnvironmentRaycast: 0
+  enableDepthWarpOnFullViewShell: 0
   hideNativePassthroughInReplacementMode: 1
   showVertexDebug: 0
   showWireframeDebug: 0
