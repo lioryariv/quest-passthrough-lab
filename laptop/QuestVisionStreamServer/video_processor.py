@@ -51,6 +51,13 @@ class VideoProcessor:
         self._last_return_fps_time = 0.0
         self._last_canonical_line = None
 
+    def get_processor_name(self) -> str:
+        return getattr(self.processor, "name", "unknown")
+
+    def set_processor(self, processor: FrameProcessor) -> None:
+        self.processor = processor
+        print(f"[Control] Active processor set to {self.get_processor_name()}")
+
     def set_data_channel_sender(self, sender: Callable[[Dict[str, Any]], None]):
         self.data_channel_sender = sender
 

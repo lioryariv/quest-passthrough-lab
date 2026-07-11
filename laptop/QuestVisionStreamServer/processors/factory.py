@@ -3,6 +3,20 @@ from .detector_adapter import DetectorAdapter
 from .edge_processor import EdgeProcessor
 from .identity_processor import IdentityProcessor
 
+AVAILABLE_PROCESSORS = (
+    "identity",
+    "edge",
+    "yolo",
+    "florence2",
+    "owl2",
+    "grounding_dino",
+    "body",
+)
+
+
+def list_available_processors() -> list[str]:
+    return list(AVAILABLE_PROCESSORS)
+
 
 def create_processor(name: str) -> FrameProcessor | None:
     name = (name or "").lower().strip()
@@ -34,4 +48,3 @@ def create_processor(name: str) -> FrameProcessor | None:
         return DetectorAdapter("body", track_body)
 
     return None
-

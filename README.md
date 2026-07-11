@@ -51,12 +51,24 @@ Current working server configuration:
 - `--return-mode frames` suppresses the separate detections JSON payload
 - `--return-mode both` sends both the returned frame and the detections JSON payload
 - `--data-channel-frame-transport binary` sends returned frame bytes directly over the data channel instead of base64 JSON, which is useful for flat-view quality benchmarking
+- The Quest app now distinguishes between outbound capture starting and returned-video actually becoming ready
+- The laptop server now supports runtime processor switching over the existing data channel
+- `QuestVisionStreamEvents` can optionally emulate the Decart-style A/B runtime cycling flow once returned video is live
 
 If you only see passthrough video in Unity, verify:
 
 - the `PCAVideoStreamer` signaling URL is the current `wss://...` ngrok host
 - the headset scene is using `DisplayMode.ReturnedFrames`
 - the server is running from the `questvisionstream` conda env, not the system `python3`
+
+## Decart-inspired upgrades in TRI
+
+- Returned-video readiness is now a first-class Quest event through `QuestVisionStreamEvents.onReturnedVideoReady`
+- The Quest overlay can show the active laptop processor, and the Quest can request processor state at runtime
+- The laptop server can switch processors without restarting when it receives a control payload such as:
+  - `{"type":"control","action":"set_processor","processor":"edge"}`
+  - `{"type":"control","action":"get_processor_state"}`
+- Optional Quest-side A/B processor cycling is available in `QuestVisionStreamEvents` by enabling `allowQuestProcessorCycling`
 
 ## Workspace
 

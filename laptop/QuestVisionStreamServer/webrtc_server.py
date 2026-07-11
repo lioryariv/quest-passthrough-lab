@@ -10,6 +10,7 @@ from aiortc import (
     RTCRtpSender,
 )
 from aiortc.sdp import candidate_from_sdp, candidate_to_sdp
+from processors.factory import create_processor, list_available_processors
 from return_video_track import ProcessedReturnVideoTrack
 from video_processor import VideoProcessor
 
@@ -21,9 +22,59 @@ class WebRTCServer:
         self.pcs = set()
         from typing import Optional
         self.detections_channel: Optional[RTCDataChannel] = None
+        self.available_processors = list_available_processors()
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor
+
+    def _build_processor_state_payload(self, *, ok: bool = True, message: str = ""):
+        return {
+            "type": "processor_state",
+            "ok": ok,
+            "message": message,
+            "processor": self.video_processor.get_processor_name(),
+            "available_processors": self.available_processors,
+        }
+
+    def _send_processor_state(self, channel: RTCDataChannel, *, ok: bool = True, message: str = ""):
+        if channel is None or channel.readyState != "open":
+            return
+        try:
+            channel.send(json.dumps(self._build_processor_state_payload(ok=ok, message=message)))
+        except Exception as e:
+            print(f"[Control] Failed to send processor state: {e}")
+
+    def _try_handle_control_message(self, channel: RTCDataChannel, message: str) -> bool:
+        try:
+            payload = json.loads(message)
+        except Exception:
+            return False
+
+        if not isinstance(payload, dict) or payload.get("type") != "control":
+            return False
+
+        action = str(payload.get("action", "")).strip().lower()
+        if action == "get_processor_state":
+            self._send_processor_state(channel, ok=True, message="state")
+            return True
+
+        if action == "set_processor":
+            requested = str(payload.get("processor", "")).strip().lower()
+            if not requested:
+                self._send_processor_state(channel, ok=False, message="missing processor")
+                return True
+
+            processor = create_processor(requested)
+            if processor is None:
+                self._send_processor_state(channel, ok=False, message=f"unknown processor: {requested}")
+                return True
+
+            self.video_processor.set_processor(processor)
+            self._send_processor_state(channel, ok=True, message=f"processor set to {requested}")
+            return True
+
+        self._send_processor_state(channel, ok=False, message=f"unknown action: {action}")
+        return True
 
     @staticmethod
     def _prefer_h264_for_video(pc: RTCPeerConnection):
@@ -181,11 +232,15 @@ class WebRTCServer:
                 def _on_open():
                     try:
                         channel.send(json.dumps({"type": "ready"}))
+                        self._send_processor_state(channel, ok=True, message="channel-open")
                     except Exception:
                         pass
                 @channel.on("message")
                 def _on_message(message):
-                    # No-op; Quest may send messages if needed
+                    if isinstance(message, bytes):
+                        return
+                    if self._try_handle_control_message(channel, message):
+                        return
                     return
 
         @pc.on("icecandidate")

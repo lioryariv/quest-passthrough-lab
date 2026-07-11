@@ -29,10 +29,14 @@ namespace QuestVisionStream
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
         public DisplayMode CurrentDisplayMode => displayMode;
         public string RemoteVideoTrackState => _remoteVideoTrackState;
+        public bool HasLiveReturnedFrames => _hasDisplayedReturnedFrame;
+        public bool IsPeerConnectionActive => _peerConnectionActive;
+        public string ActiveProcessorName => _activeProcessorName;
 
         public UnityEvent onConnectionStarted;
         public UnityEvent onConnectionClosed;
         public UnityEvent onVideoStreamStarted;
+        public UnityEvent onReturnedVideoReady;
         public UnityEvent<string> onDetectionsJson;
         [Header("Returned video")]
         [SerializeField] private DisplayMode displayMode = DisplayMode.ReturnedFrames;
@@ -50,6 +54,10 @@ namespace QuestVisionStream
         [SerializeField] private float remoteTrackStartupTimeoutSeconds = 2.5f;
         [SerializeField] private bool pointSampleFlatBenchmark = false;
         [SerializeField] private int maxRemoteFrameApplyFps = 30;
+        [Header("Runtime Controls")]
+        [SerializeField] private bool allowQuestProcessorCycling = false;
+        [SerializeField] private bool requireLiveReturnedFramesBeforeProcessorCycling = true;
+        [SerializeField] private string[] processorCycleOrder = { "identity", "edge", "yolo" };
 
         private Texture2D _returnedFrameTexture;
         private Canvas _createdCanvas;
@@ -82,16 +90,22 @@ namespace QuestVisionStream
         private float _lastRemoteFrameAppliedAt;
         private float _smoothedVideoFramesPerSecond;
         private int _lastBinaryFrameIndex = -1;
+        private bool _peerConnectionActive;
+        private string _activeProcessorName = "unknown";
+        private string[] _availableProcessors = Array.Empty<string>();
 
         public void OnPeerConnectionStarted(string _)
         {
+            _peerConnectionActive = true;
             LastEventMessage = "Peer connection started";
             Debug.Log("QuestVisionStreamEvents: Peer connection started");
             onConnectionStarted?.Invoke();
+            RequestProcessorState();
         }
 
         public void OnPeerConnectionClosed(string _)
         {
+            _peerConnectionActive = false;
             LastEventMessage = "Peer connection closed";
             Debug.LogWarning("QuestVisionStreamEvents: Peer connection closed");
             onConnectionClosed?.Invoke();
@@ -99,8 +113,8 @@ namespace QuestVisionStream
 
         public void OnVideoStarted(string _)
         {
-            LastEventMessage = "Video stream started";
-            Debug.Log("QuestVisionStreamEvents: Video stream started");
+            LastEventMessage = "Outbound video capture started";
+            Debug.Log("QuestVisionStreamEvents: outbound video capture started");
             onVideoStreamStarted?.Invoke();
         }
 
@@ -159,6 +173,8 @@ namespace QuestVisionStream
                 }
             }
 
+            HandleRuntimeProcessorCycling();
+
             TryUpdateDataChannelBinaryFrame();
             TryUpdateRemoteVideoFrame();
             UpdateRemoteTrackWatchdog();
@@ -198,6 +214,18 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.PassthroughPreview);
                     break;
             }
+        }
+
+        public void RequestProcessorState()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!_peerConnectionActive)
+            {
+                return;
+            }
+
+            QuestVisionStreamBridge.SendDataChannelMessage("{\"type\":\"control\",\"action\":\"get_processor_state\"}");
+#endif
         }
 
         public bool TryGetReturnedFrameInfo(out ReturnedFrameInfo info)
@@ -322,11 +350,29 @@ namespace QuestVisionStream
                     LastEventMessage = "Server ready";
                     Debug.Log("QuestVisionStreamEvents: server ready");
                     break;
+                case "processor_state":
+                    ApplyProcessorState(payload);
+                    break;
                 default:
                     LastEventMessage = payload.type;
                     Debug.Log($"QuestVisionStreamEvents: server message type '{payload.type}'");
                     break;
             }
+        }
+
+        private void ApplyProcessorState(ServerMessage payload)
+        {
+            if (!string.IsNullOrWhiteSpace(payload.processor))
+            {
+                _activeProcessorName = payload.processor;
+            }
+
+            _availableProcessors = payload.available_processors ?? Array.Empty<string>();
+            var stateMessage = string.IsNullOrWhiteSpace(payload.message) ? "processor state" : payload.message;
+            var okLabel = payload.ok ? "ok" : "error";
+            LastEventMessage = $"Processor {_activeProcessorName} ({okLabel})";
+            Debug.Log(
+                $"QuestVisionStreamEvents: processor state processor={_activeProcessorName} ok={payload.ok} message={stateMessage}");
         }
 
         private void DisplayVideoFrame(ServerMessage payload)
@@ -382,7 +428,7 @@ namespace QuestVisionStream
 
             returnedFrameRawImage.texture = _returnedFrameTexture;
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
-            _hasDisplayedReturnedFrame = true;
+            MarkReturnedVideoReady();
             UpdateReturnedFrameLayout(payload.width, payload.height);
             ApplyDisplayModeState();
         }
@@ -417,9 +463,23 @@ namespace QuestVisionStream
             _returnedFrameTexture.anisoLevel = 8;
             returnedFrameRawImage.texture = _returnedFrameTexture;
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
-            _hasDisplayedReturnedFrame = true;
+            MarkReturnedVideoReady();
             UpdateReturnedFrameLayout(width, height);
             ApplyDisplayModeState();
+        }
+
+        private void MarkReturnedVideoReady()
+        {
+            if (_hasDisplayedReturnedFrame)
+            {
+                return;
+            }
+
+            _hasDisplayedReturnedFrame = true;
+            LastEventMessage = "Returned video ready";
+            Debug.Log("QuestVisionStreamEvents: returned video ready");
+            onReturnedVideoReady?.Invoke();
+            RequestProcessorState();
         }
 
         private bool ShouldUseRemoteVideoFrames()
@@ -854,9 +914,14 @@ namespace QuestVisionStream
                 ? "Left or right thumbstick click: cycle normal -> flat -> curved -> depth"
                 : "Toggle disabled";
 
+            var processorHint = allowQuestProcessorCycling
+                ? $"A/B: cycle processor | active={_activeProcessorName}"
+                : $"Processor: {_activeProcessorName}";
+
             _comparisonText.text =
                 $"View: {modeLabel}\n" +
-                controlHint;
+                $"{controlHint}\n" +
+                processorHint;
         }
 
         private void UpdateReturnedFrameLayout(int width, int height)
@@ -1116,6 +1181,76 @@ namespace QuestVisionStream
             LastEventMessage = "Remote track startup timeout";
         }
 
+        private void HandleRuntimeProcessorCycling()
+        {
+            if (!allowQuestProcessorCycling || processorCycleOrder == null || processorCycleOrder.Length == 0)
+            {
+                return;
+            }
+
+            if (!_peerConnectionActive)
+            {
+                return;
+            }
+
+            if (requireLiveReturnedFramesBeforeProcessorCycling && !_hasDisplayedReturnedFrame)
+            {
+                return;
+            }
+
+            if (OVRInput.GetDown(OVRInput.Button.One))
+            {
+                CycleProcessor(+1);
+            }
+            else if (OVRInput.GetDown(OVRInput.Button.Two))
+            {
+                CycleProcessor(-1);
+            }
+        }
+
+        private void CycleProcessor(int direction)
+        {
+            if (processorCycleOrder == null || processorCycleOrder.Length == 0)
+            {
+                return;
+            }
+
+            var currentIndex = Array.FindIndex(
+                processorCycleOrder,
+                processor => string.Equals(processor, _activeProcessorName, StringComparison.OrdinalIgnoreCase));
+            if (currentIndex < 0)
+            {
+                currentIndex = 0;
+            }
+
+            var nextIndex = (currentIndex + direction + processorCycleOrder.Length) % processorCycleOrder.Length;
+            var nextProcessor = processorCycleOrder[nextIndex];
+            if (string.IsNullOrWhiteSpace(nextProcessor))
+            {
+                return;
+            }
+
+            SendSetProcessorControl(nextProcessor.Trim());
+        }
+
+        private void SendSetProcessorControl(string processorName)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            var safeProcessorName = EscapeJsonString(processorName);
+            var payload = $"{{\"type\":\"control\",\"action\":\"set_processor\",\"processor\":\"{safeProcessorName}\"}}";
+            QuestVisionStreamBridge.SendDataChannelMessage(payload);
+            LastEventMessage = $"Requested processor {processorName}";
+            Debug.Log($"QuestVisionStreamEvents: requested processor {processorName}");
+#endif
+        }
+
+        private static string EscapeJsonString(string value)
+        {
+            return string.IsNullOrEmpty(value)
+                ? string.Empty
+                : value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
         private bool HasReturnedFrameToShow()
         {
             if (_returnedFrameTexture == null)
@@ -1202,6 +1337,8 @@ namespace QuestVisionStream
             public int detections_count;
             public Detection[] detections;
             public SerializableDictionary metadata;
+            public bool ok;
+            public string[] available_processors;
         }
 
         [Serializable]
