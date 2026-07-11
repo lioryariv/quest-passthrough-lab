@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 7468787704501389608}
   - component: {fileID: 7792627254621781564}
   - component: {fileID: 2740042396379930347}
+  - component: {fileID: 5010020030040050060}
   m_Layer: 0
   m_Name: PCAVideoStreamer
   m_TagString: Untagged
@@ -42,26 +43,24 @@ MonoBehaviour:
   m_GameObject: {fileID: 2170727121161939497}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9594e5cb25c9448a1975a6be4fdf5296, type: 3}
+  m_Script: {fileID: 11500000, guid: 09036efc00d174d4695d8e2246c20f14, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  signalingServerUrl: wss://2e6b-50-147-174-194.ngrok-free.app
-  iceServers:
-  - stun:stun.l.google.com:19302
-  - stun:stun1.l.google.com:19302
   passthroughCameraManager: {fileID: 0}
-  eventsProxy: {fileID: 2740042396379930347}
-  previewRawImage: {fileID: 0}
-  useGPUCompute: 1
-  usePixelDataMethod: 1
-  targetFps: 15
-  sendEveryNFrame: 1
-  lockBenchmarkResolution: 1
-  benchmarkMaxWidth: 640
-  benchmarkMaxHeight: 480
-  forceExactBenchmarkResolution: 0
-  resolutionRecheckDelaySeconds: 4
-  rgbToYuvShader: {fileID: 7200000, guid: d411ec6977f604a85a2d3f546a8e2ac3, type: 3}
+  localPreviewRawImage: {fileID: 0}
+  webRtcConnection: {fileID: 5010020030040050060}
+  signalingServerUrl: wss://c2a7-50-147-174-194.ngrok-free.app
+  streamResolution: {x: 1600, y: 900}
+  preservePassthroughAspect: 1
+  autoConnect: 1
+  flipReceivedVideoVertically: 1
+  videoMinBitrateBps: 2000000
+  videoMaxBitrateBps: 8000000
+  videoMaxFramerate: 30
+  streamingCamera: {fileID: 0}
+  captureRenderer: {fileID: 0}
+  capturePlaneDistance: 1
+  captureBackgroundColor: {r: 0, g: 0, b: 0, a: 1}
 --- !u!114 &2740042396379930347
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -84,5 +83,58 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   onDetectionsJson:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &5010020030040050060
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2170727121161939497}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7588ce98b751e28419e83a73016454e5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  MirageWebSocket: wss://api3.decart.ai/v1/stream-trial?model=mirage
+  LucyWebSocket: wss://api3.decart.ai/v1/stream-trial?model=lucy_v2v_720p_rt
+  UseCustomWebSocketEndpoint: 1
+  CustomWebSocketEndpoint: wss://c2a7-50-147-174-194.ngrok-free.app
+  UseLucyModel: 0
+  StunServerAddress: stun:stun.l.google.com:19302
+  LocalPeerId: PeerId
+  IsVideoAudioSender: 1
+  IsVideoAudioReceiver: 1
+  RandomUniquePeerId: 1
+  ShowLogs: 1
+  PreferVP8Codec: 1
+  VideoMinBitrateBps: 2000000
+  VideoMaxBitrateBps: 8000000
+  VideoMaxFramerate: 30
+  UseImmersiveSetup: 0
+  experimentalSupportFor6DOF: 0
+  experimentalSpectatorCam6DOF: {fileID: 0}
+  RenderStereo: 0
+  StereoSeparation: 0.064
+  OneEyeRenderSide: 1024
+  RTDepth: 24
+  OneFacePerFrame: 0
+  receivingRenderTexture: {fileID: 0}
+  WebSocketConnectionActive: 0
+  WebSocketConnectionChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  WebRTCConnectionActive: 0
+  WebRTCConnected:
+    m_PersistentCalls:
+      m_Calls: []
+  StartStopVideoTransmission: 0
+  VideoResolution: {x: 1280, y: 720}
+  StreamingCamera: {fileID: 0}
+  OptionalPreviewRawImage: {fileID: 0}
+  ReceivingRawImagesParent: {fileID: 0}
+  streamMaterial: {fileID: 0}
+  VideoTransmissionReceived:
     m_PersistentCalls:
       m_Calls: []

@@ -91,6 +91,12 @@ def parse_arguments():
         default=12000000,
         help='Maximum aiortc H264 bitrate ceiling for the returned WebRTC video track in bps (default: 12000000)',
     )
+    parser.add_argument(
+        '--webrtc-video-codec',
+        choices=['h264', 'vp8'],
+        default='h264',
+        help='Preferred WebRTC codec for returned video negotiation (use vp8 for the Decart-style Unity path)',
+    )
     return parser.parse_args()
 
 async def main():
@@ -118,6 +124,7 @@ async def main():
         f"min={args.return_h264_min_bitrate} "
         f"max={args.return_h264_max_bitrate}"
     )
+    print(f"Preferred WebRTC codec: {args.webrtc_video_codec}")
 
     video_processor = VideoProcessor(
         processor=processor,
@@ -138,7 +145,8 @@ async def main():
     server = WebRTCServer(
         host=HOST,
         port=PORT,
-        video_processor=video_processor
+        video_processor=video_processor,
+        preferred_video_codec=args.webrtc_video_codec,
     )
 
     # Wire data channel sender so the processor can emit detections per frame

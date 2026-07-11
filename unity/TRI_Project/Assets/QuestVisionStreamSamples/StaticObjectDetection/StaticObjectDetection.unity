@@ -1915,12 +1915,12 @@ MonoBehaviour:
   gridRows: 28
   fallbackDepthMeters: 2
   cameraCorrectPlaneDistanceMeters: 1
-  cameraCurvedCylinderRadiusMeters: 0.5
-  cameraCurvedHorizontalOverfill: 1.6
+  cameraCurvedCylinderRadiusMeters: 0.85
+  cameraCurvedHorizontalOverfill: 1.2
   cameraCurvedVerticalOverfill: 1.4
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
-  fullViewFovScale: 1
+  fullViewFovScale: 1.55
   useEnvironmentRaycast: 1
   invertYAxisForCameraRay: 1
   rebuildEveryNFrames: 3
@@ -1928,14 +1928,14 @@ MonoBehaviour:
   shellDepthOffsetMeters: 0.15
   fullViewDepthWarpBlend: 0.35
   maxFullViewDepthMeters: 3.5
-  showStatusOverlay: 1
+  showStatusOverlay: 0
   depthSampleColumns: 3
   depthSampleRows: 3
   minEnvironmentHits: 8
   followHeadPose: 0
   usePerVertexEnvironmentRaycast: 1
   enableDepthWarpOnFullViewShell: 1
-  hideNativePassthroughInReplacementMode: 1
+  hideNativePassthroughInReplacementMode: 0
   depthDebugMaxMeters: 4
   depthDebugNearColor: {r: 1, g: 1, b: 1, a: 1}
   depthDebugFarColor: {r: 0, g: 0, b: 0, a: 1}
@@ -2162,7 +2162,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://2e6b-50-147-174-194.ngrok-free.app
+      value: wss://c2a7-50-147-174-194.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager

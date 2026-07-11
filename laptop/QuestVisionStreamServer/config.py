@@ -2,7 +2,7 @@ ENABLE_DISPLAY = True      # Set to False for headless mode, avoid showing the i
 LOG_INTERVAL = 30         
 
 # Image pre-processing settings
-FLIP_VERTICAL = True       
+FLIP_VERTICAL = False      
 FLIP_HORIZONTAL = False    
 ROTATE_180 = False         
 

@@ -34,7 +34,7 @@ dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'io.github.webrtc-sdk:android:125.6422.06.1'
+    compileOnly files('../libs/libwebrtc.aar')
     implementation 'com.squareup.okhttp3:okhttp:4.11.0'
 
     constraints {

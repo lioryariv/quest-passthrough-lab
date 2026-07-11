@@ -27,6 +27,7 @@ namespace QuestVisionStream
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
         public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
+        public Texture ReturnedFrameDisplayTexture => _externalReturnedFrameTexture != null ? _externalReturnedFrameTexture : _returnedFrameTexture;
         public DisplayMode CurrentDisplayMode => displayMode;
         public string RemoteVideoTrackState => _remoteVideoTrackState;
         public bool HasLiveReturnedFrames => _hasDisplayedReturnedFrame;
@@ -39,16 +40,17 @@ namespace QuestVisionStream
         public UnityEvent onReturnedVideoReady;
         public UnityEvent<string> onDetectionsJson;
         [Header("Returned video")]
-        [SerializeField] private DisplayMode displayMode = DisplayMode.ReturnedFrames;
+        [SerializeField] private DisplayMode displayMode = DisplayMode.PassthroughPreview;
         [SerializeField] private RawImage returnedFrameRawImage;
         [SerializeField] private bool autoCreateReturnedFrameCanvas = true;
-        [SerializeField] private bool showStatsOverlay = true;
+        [SerializeField] private bool showStatsOverlay = false;
         [SerializeField] private bool allowKeyboardModeSwitching = true;
         [SerializeField] private bool allowQuestComparisonToggle = true;
-        [SerializeField] private float returnedFrameDistanceMeters = 1.4f;
+        [SerializeField] private float returnedFrameDistanceMeters = 1.05f;
         [SerializeField] private float returnedFrameWidthMeters = 1.2f;
-        [SerializeField] private float returnedFrameVerticalOffsetMeters = 0f;
+        [SerializeField] private float returnedFrameVerticalOffsetMeters = -0.12f;
         [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
+        [SerializeField] private bool flipReturnedFrameVertically = false;
         [SerializeField] private ReturnedFrameTransportMode returnedFrameTransportMode = ReturnedFrameTransportMode.WebRtcOnly;
         [SerializeField] private bool preferRemoteWebRtcFrames = true;
         [SerializeField] private float remoteTrackStartupTimeoutSeconds = 2.5f;
@@ -60,6 +62,7 @@ namespace QuestVisionStream
         [SerializeField] private string[] processorCycleOrder = { "identity", "edge", "yolo" };
 
         private Texture2D _returnedFrameTexture;
+        private Texture _externalReturnedFrameTexture;
         private Canvas _createdCanvas;
         private Text _statsText;
         private Canvas _comparisonCanvas;
@@ -192,6 +195,7 @@ namespace QuestVisionStream
         public void ToggleNormalAndReturnView()
         {
             SetDisplayMode(
+                displayMode == DisplayMode.CameraCorrectPlaneReturnedFrames ||
                 displayMode == DisplayMode.WorldAwareReturnedFrames
                     ? DisplayMode.PassthroughPreview
                     : DisplayMode.WorldAwareReturnedFrames);
@@ -205,6 +209,9 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.ReturnedFrames);
                     break;
                 case DisplayMode.ReturnedFrames:
+                    SetDisplayMode(DisplayMode.CameraCorrectPlaneReturnedFrames);
+                    break;
+                case DisplayMode.CameraCorrectPlaneReturnedFrames:
                     SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
                     break;
                 case DisplayMode.WorldAwareReturnedFrames:
@@ -259,6 +266,56 @@ namespace QuestVisionStream
                 LastEventMessage = LastEventMessage ?? string.Empty
             };
             return true;
+        }
+
+        public RawImage EnsureAndGetReturnedFrameRawImage()
+        {
+            EnsureReturnedFrameTarget();
+            return returnedFrameRawImage;
+        }
+
+        public void SetExternalRemoteTrackState(string state, string message = null)
+        {
+            var nextState = string.IsNullOrWhiteSpace(state) ? "unknown" : state;
+            if (_remoteVideoTrackState != nextState)
+            {
+                _remoteVideoTrackState = nextState;
+                _remoteVideoTrackStateChangedAt = Time.unscaledTime;
+            }
+
+            if (!string.IsNullOrWhiteSpace(message))
+            {
+                LastEventMessage = message;
+            }
+        }
+
+        public void NotifyExternalReturnedFrame(Texture texture)
+        {
+            if (texture == null)
+            {
+                return;
+            }
+
+            EnsureReturnedFrameTarget();
+            if (returnedFrameRawImage == null)
+            {
+                return;
+            }
+
+            _externalReturnedFrameTexture = texture;
+            returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
+            ApplyReturnedFrameUvRect();
+            returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+            _lastRemoteWidth = Mathf.Max(2, texture.width);
+            _lastRemoteHeight = Mathf.Max(2, texture.height);
+            _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
+            _lastVideoFrameReceivedAt = Time.unscaledTime;
+            _lastRemoteFrameAppliedAt = _lastVideoFrameReceivedAt;
+            _returnedFrameSource = "webrtc-track-external";
+            _remoteVideoTrackState = "frames-active";
+            MarkReturnedVideoReady();
+            UpdateReturnedFrameLayout(_lastRemoteWidth, _lastRemoteHeight);
+            ApplyDisplayModeState();
         }
 
         private void HandleServerMessage(string json)
@@ -404,6 +461,7 @@ namespace QuestVisionStream
                 return;
             }
 
+            _externalReturnedFrameTexture = null;
             if (_returnedFrameTexture == null || _returnedFrameTexture.width != payload.width || _returnedFrameTexture.height != payload.height)
             {
                 if (_returnedFrameTexture != null)
@@ -427,6 +485,7 @@ namespace QuestVisionStream
             _returnedFrameTexture.anisoLevel = 8;
 
             returnedFrameRawImage.texture = _returnedFrameTexture;
+            returnedFrameRawImage.uvRect = new Rect(0f, 0f, 1f, 1f);
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
             MarkReturnedVideoReady();
             UpdateReturnedFrameLayout(payload.width, payload.height);
@@ -451,6 +510,7 @@ namespace QuestVisionStream
                 return;
             }
 
+            _externalReturnedFrameTexture = null;
             EnsureReturnedFrameTexture(width, height);
             if (!_returnedFrameTexture.LoadImage(frameBytes, false))
             {
@@ -462,6 +522,7 @@ namespace QuestVisionStream
             _returnedFrameTexture.filterMode = GetReturnedTextureFilterMode();
             _returnedFrameTexture.anisoLevel = 8;
             returnedFrameRawImage.texture = _returnedFrameTexture;
+            returnedFrameRawImage.uvRect = new Rect(0f, 0f, 1f, 1f);
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
             MarkReturnedVideoReady();
             UpdateReturnedFrameLayout(width, height);
@@ -742,14 +803,36 @@ namespace QuestVisionStream
                 return;
             }
 
+            _externalReturnedFrameTexture = null;
             EnsureReturnedFrameTexture(width, height);
             _returnedFrameTexture.LoadRawTextureData(rgba);
             _returnedFrameTexture.Apply(false, false);
-            returnedFrameRawImage.texture = _returnedFrameTexture;
+            returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
+            ApplyReturnedFrameUvRect();
             returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
             _hasDisplayedReturnedFrame = true;
             UpdateReturnedFrameLayout(width, height);
             ApplyDisplayModeState();
+        }
+
+        private void ApplyReturnedFrameUvRect()
+        {
+            if (returnedFrameRawImage == null)
+            {
+                return;
+            }
+
+            var shouldFlipTexture = displayMode != DisplayMode.ReturnedFrames && flipReturnedFrameVertically;
+            returnedFrameRawImage.uvRect = shouldFlipTexture
+                ? new Rect(0f, 1f, 1f, -1f)
+                : new Rect(0f, 0f, 1f, 1f);
+
+            var rectTransform = returnedFrameRawImage.rectTransform;
+            if (rectTransform != null)
+            {
+                rectTransform.localScale = Vector3.one;
+                rectTransform.localRotation = Quaternion.identity;
+            }
         }
 
         private void EnsureReturnedFrameTexture(int width, int height)
@@ -864,7 +947,7 @@ namespace QuestVisionStream
             canvasObject.AddComponent<CanvasScaler>();
             canvasObject.AddComponent<GraphicRaycaster>();
             canvasObject.transform.SetParent(camera.transform, false);
-            canvasObject.transform.localPosition = new Vector3(0f, -0.26f, 0.75f);
+            canvasObject.transform.localPosition = new Vector3(0f, -0.18f, 0.62f);
             canvasObject.transform.localRotation = Quaternion.identity;
             canvasObject.transform.localScale = Vector3.one * 0.001f;
 
@@ -911,7 +994,7 @@ namespace QuestVisionStream
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> curved -> depth"
+                ? "Left or right thumbstick click: cycle normal -> flat -> plane -> curved -> depth"
                 : "Toggle disabled";
 
             var processorHint = allowQuestProcessorCycling
@@ -975,13 +1058,15 @@ namespace QuestVisionStream
             if (returnedFrameRawImage != null)
             {
                 var shouldShowReturnedImage = displayMode == DisplayMode.ReturnedFrames && HasReturnedFrameToShow();
+                var displayTexture = HasReturnedFrameToShow() ? ReturnedFrameDisplayTexture : null;
                 returnedFrameRawImage.enabled = shouldShowReturnedImage;
+                ApplyReturnedFrameUvRect();
                 returnedFrameRawImage.color = shouldShowReturnedImage
                     ? new Color(1f, 1f, 1f, returnedFrameOpacity)
                     : new Color(1f, 1f, 1f, 0f);
-                if (!shouldShowReturnedImage)
+                if (displayTexture != null)
                 {
-                    returnedFrameRawImage.texture = HasReturnedFrameToShow() ? _returnedFrameTexture : null;
+                    returnedFrameRawImage.texture = displayTexture;
                 }
             }
 
@@ -1253,14 +1338,15 @@ namespace QuestVisionStream
 
         private bool HasReturnedFrameToShow()
         {
-            if (_returnedFrameTexture == null)
+            if (ReturnedFrameDisplayTexture == null)
             {
                 return false;
             }
 
             return _returnedFrameSource == "data-channel" ||
                    _returnedFrameSource == "data-channel-binary" ||
-                   _returnedFrameSource == "webrtc-track";
+                   _returnedFrameSource == "webrtc-track" ||
+                   _returnedFrameSource == "webrtc-track-external";
         }
 
         private static bool IsKeyPressed(KeyCode keyCode)

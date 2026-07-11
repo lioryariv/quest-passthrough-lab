@@ -15,7 +15,13 @@ from return_video_track import ProcessedReturnVideoTrack
 from video_processor import VideoProcessor
 
 class WebRTCServer:
-    def __init__(self, host: str = "0.0.0.0", port: int = 3000, video_processor: VideoProcessor = None):
+    def __init__(
+        self,
+        host: str = "0.0.0.0",
+        port: int = 3000,
+        video_processor: VideoProcessor = None,
+        preferred_video_codec: str = "h264",
+    ):
         self.host = host
         self.port = port
         self.video_processor = video_processor or VideoProcessor()
@@ -23,6 +29,7 @@ class WebRTCServer:
         from typing import Optional
         self.detections_channel: Optional[RTCDataChannel] = None
         self.available_processors = list_available_processors()
+        self.preferred_video_codec = (preferred_video_codec or "h264").lower()
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor
@@ -77,23 +84,26 @@ class WebRTCServer:
         return True
 
     @staticmethod
-    def _prefer_h264_for_video(pc: RTCPeerConnection):
+    def _prefer_codec_for_video(pc: RTCPeerConnection, preferred_video_codec: str):
         try:
             video_codecs = RTCRtpSender.getCapabilities("video").codecs
-            preferred = [codec for codec in video_codecs if codec.mimeType.lower() == "video/h264"]
-            fallback = [codec for codec in video_codecs if codec.mimeType.lower() != "video/h264"]
+            preferred_mime = "video/vp8" if preferred_video_codec == "vp8" else "video/h264"
+            preferred = [codec for codec in video_codecs if codec.mimeType.lower() == preferred_mime]
+            fallback = [codec for codec in video_codecs if codec.mimeType.lower() != preferred_mime]
             ordered = preferred + fallback
             if not preferred:
-                print("[WebRTC] No H264 codecs available in aiortc capabilities")
+                print(f"[WebRTC] No {preferred_mime.upper()} codecs available in aiortc capabilities")
                 return
 
             for transceiver in pc.getTransceivers():
                 kind = getattr(transceiver, "kind", None)
                 if kind == "video":
                     transceiver.setCodecPreferences(ordered)
-            print(f"[WebRTC] Preferred H264 for {len([t for t in pc.getTransceivers() if getattr(t, 'kind', None) == 'video'])} video transceivers")
+            print(
+                f"[WebRTC] Preferred {preferred_mime.upper()} for "
+                f"{len([t for t in pc.getTransceivers() if getattr(t, 'kind', None) == 'video'])} video transceivers")
         except Exception as e:
-            print(f"[WebRTC] Failed to prefer H264: {e}")
+            print(f"[WebRTC] Failed to prefer {preferred_video_codec}: {e}")
     
     async def handle_signaling(self, websocket):
         print("[WebRTC] Quest connected")
@@ -255,6 +265,14 @@ class WebRTCServer:
             }
             try:
                 await websocket.send(json.dumps(payload))
+                await websocket.send(json.dumps({
+                    "type": "ice-candidate",
+                    "candidate": {
+                        "candidate": candidate_to_sdp(cand),
+                        "sdpMid": cand.sdpMid,
+                        "sdpMLineIndex": cand.sdpMLineIndex,
+                    },
+                }))
             except Exception:
                 pass
         
@@ -273,7 +291,7 @@ class WebRTCServer:
                     
                     offer = RTCSessionDescription(sdp=data["sdp"], type="offer")
                     await pc.setRemoteDescription(offer)
-                    self._prefer_h264_for_video(pc)
+                    self._prefer_codec_for_video(pc, self.preferred_video_codec)
                     print(f"[WebRTC] Remote offer transceivers: {len(pc.getTransceivers())}")
                     for index, transceiver in enumerate(pc.getTransceivers()):
                         direction = getattr(transceiver, "direction", "unknown")
@@ -303,6 +321,17 @@ class WebRTCServer:
                     cand.sdpMid = data["sdpMid"]
                     cand.sdpMLineIndex = int(data["sdpMLineIndex"])
                     await pc.addIceCandidate(cand)
+                elif data["type"] == "ice-candidate":
+                    nested = data.get("candidate") or {}
+                    candidate_sdp = nested.get("candidate", "")
+                    if not candidate_sdp:
+                        continue
+                    cand = candidate_from_sdp(candidate_sdp)
+                    cand.sdpMid = nested.get("sdpMid")
+                    cand.sdpMLineIndex = int(nested.get("sdpMLineIndex", 0))
+                    await pc.addIceCandidate(cand)
+                elif data["type"] == "prompt":
+                    print(f"[Control] Decart-style prompt received: {data.get('prompt', '')[:120]}")
         
         except websockets.ConnectionClosed:
             print("[WebRTC] Quest disconnected")

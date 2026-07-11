@@ -55,6 +55,12 @@ Current working server configuration:
 - The laptop server now supports runtime processor switching over the existing data channel
 - `QuestVisionStreamEvents` can optionally emulate the Decart-style A/B runtime cycling flow once returned video is live
 
+Decart-style experimental path:
+
+- `TRI_Project` now references Decart's `SimpleWebRTC` and `NativeWebSocket` packages directly from `/Users/tyleryu/Repos/Decart-XR`
+- Use the new `DecartStylePassthroughStreamer` component if you want to test Unity WebRTC streaming instead of the Android QuestVisionStream plugin path
+- For this path, start the laptop server with `--webrtc-video-codec vp8` to better match Decart's codec preference
+
 If you only see passthrough video in Unity, verify:
 
 - the `PCAVideoStreamer` signaling URL is the current `wss://...` ngrok host
@@ -69,6 +75,7 @@ If you only see passthrough video in Unity, verify:
   - `{"type":"control","action":"set_processor","processor":"edge"}`
   - `{"type":"control","action":"get_processor_state"}`
 - Optional Quest-side A/B processor cycling is available in `QuestVisionStreamEvents` by enabling `allowQuestProcessorCycling`
+- The laptop server now accepts both QuestVisionStream-style `candidate` signaling messages and Decart-style `ice-candidate` signaling messages
 
 ## Workspace
 

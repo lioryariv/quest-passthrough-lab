@@ -33,7 +33,7 @@ namespace QuestVisionStream
         [SerializeField] private float cameraCurvedVerticalOverfill = 1.1f;
         [SerializeField] private bool forceOpaqueCurvedReplacement = true;
         [SerializeField] private float fullViewShellRadiusMeters = 0.85f;
-        [SerializeField] private float fullViewFovScale = 1.35f;
+        [SerializeField] private float fullViewFovScale = 1.55f;
         [SerializeField] private bool useEnvironmentRaycast = true;
         [SerializeField] private bool invertYAxisForCameraRay = true;
         [SerializeField] private int rebuildEveryNFrames = 3;
@@ -41,14 +41,14 @@ namespace QuestVisionStream
         [SerializeField] private float shellDepthOffsetMeters = 0.15f;
         [Range(0f, 1f)][SerializeField] private float fullViewDepthWarpBlend = 0.65f;
         [SerializeField] private float maxFullViewDepthMeters = 3.5f;
-        [SerializeField] private bool showStatusOverlay = true;
+        [SerializeField] private bool showStatusOverlay = false;
         [SerializeField] private int depthSampleColumns = 3;
         [SerializeField] private int depthSampleRows = 3;
         [SerializeField] private int minEnvironmentHits = 3;
         [SerializeField] private bool followHeadPose = false;
         [SerializeField] private bool usePerVertexEnvironmentRaycast = true;
         [SerializeField] private bool enableDepthWarpOnFullViewShell = true;
-        [SerializeField] private bool hideNativePassthroughInReplacementMode = true;
+        [SerializeField] private bool hideNativePassthroughInReplacementMode = false;
         [Header("Depth Debug")]
         [SerializeField] private float depthDebugMaxMeters = 4.0f;
         [SerializeField] private Color depthDebugNearColor = new Color(1f, 1f, 1f, 1f);
@@ -131,7 +131,7 @@ namespace QuestVisionStream
                                 displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView) &&
                                (displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView ||
-                                (questVisionStreamEvents.ReturnedFrameTexture != null &&
+                                (questVisionStreamEvents.ReturnedFrameDisplayTexture != null &&
                                  questVisionStreamEvents.RemoteVideoTrackState == "frames-active"));
             EnsureSurface();
 
@@ -163,7 +163,9 @@ namespace QuestVisionStream
             var depthModeActive = displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView;
             _surfaceMaterial.mainTexture = depthModeActive
                 ? GetDepthDebugTexture()
-                : questVisionStreamEvents.ReturnedFrameTexture;
+                : questVisionStreamEvents.ReturnedFrameDisplayTexture;
+            _surfaceMaterial.mainTextureScale = Vector2.one;
+            _surfaceMaterial.mainTextureOffset = Vector2.zero;
             var curvedReplacementActive = GetActiveProjectionStyle() == ProjectionStyle.CameraCylinder;
             var activeOpacity = anyDebugActive && hideSurfaceDuringVertexDebug
                 ? 0f
@@ -672,7 +674,7 @@ namespace QuestVisionStream
             if (questVisionStreamEvents != null &&
                 questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView)
             {
-                return ProjectionStyle.CameraCylinder;
+                return ProjectionStyle.FullViewShell;
             }
 
             return projectionStyle;
