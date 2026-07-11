@@ -49,6 +49,11 @@ namespace QuestVisionStream
         [SerializeField] private bool usePerVertexEnvironmentRaycast = true;
         [SerializeField] private bool enableDepthWarpOnFullViewShell = true;
         [SerializeField] private bool hideNativePassthroughInReplacementMode = true;
+        [Header("Depth Debug")]
+        [SerializeField] private float depthDebugMaxMeters = 4.0f;
+        [SerializeField] private Color depthDebugNearColor = new Color(1f, 1f, 1f, 1f);
+        [SerializeField] private Color depthDebugFarColor = new Color(0f, 0f, 0f, 1f);
+        [SerializeField] private Color depthDebugNoHitColor = new Color(1f, 0f, 1f, 1f);
         [Header("Debug")]
         [SerializeField] private bool showVertexDebug = false;
         [SerializeField] private bool showWireframeDebug = false;
@@ -75,6 +80,7 @@ namespace QuestVisionStream
         private int[] _triangles;
         private int _frameCounter;
         private float[] _sampleDepths;
+        private float[] _lastVertexDepths;
         private int _lastEnvironmentHitCount;
         private Canvas _statusCanvas;
         private Text _statusText;
@@ -89,6 +95,7 @@ namespace QuestVisionStream
         private LineRenderer[] _wireframeRows;
         private LineRenderer[] _wireframeColumns;
         private Material _debugWireMaterial;
+        private Texture2D _depthDebugTexture;
 
         private void Awake()
         {
@@ -121,9 +128,11 @@ namespace QuestVisionStream
             var displayMode = questVisionStreamEvents.CurrentDisplayMode;
             var shouldRender =
                                (displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
-                                displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames) &&
-                               questVisionStreamEvents.ReturnedFrameTexture != null &&
-                               questVisionStreamEvents.RemoteVideoTrackState == "frames-active";
+                                displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames ||
+                                displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView) &&
+                               (displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView ||
+                                (questVisionStreamEvents.ReturnedFrameTexture != null &&
+                                 questVisionStreamEvents.RemoteVideoTrackState == "frames-active"));
             EnsureSurface();
 
             if (_surfaceObject != null)
@@ -151,7 +160,10 @@ namespace QuestVisionStream
                 return;
             }
 
-            _surfaceMaterial.mainTexture = questVisionStreamEvents.ReturnedFrameTexture;
+            var depthModeActive = displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView;
+            _surfaceMaterial.mainTexture = depthModeActive
+                ? GetDepthDebugTexture()
+                : questVisionStreamEvents.ReturnedFrameTexture;
             var curvedReplacementActive = GetActiveProjectionStyle() == ProjectionStyle.CameraCylinder;
             var activeOpacity = anyDebugActive && hideSurfaceDuringVertexDebug
                 ? 0f
@@ -267,6 +279,7 @@ namespace QuestVisionStream
             _uvs = new Vector2[vertexColumns * vertexRows];
             _triangles = new int[columns * rows * 6];
             _lastVertexHitFlags = new bool[vertexColumns * vertexRows];
+            _lastVertexDepths = new float[vertexColumns * vertexRows];
 
             var triangleIndex = 0;
             for (var row = 0; row < vertexRows; row++)
@@ -306,6 +319,28 @@ namespace QuestVisionStream
 
             EnsureDebugMarkers();
             EnsureWireframeDebug();
+        }
+
+        private Texture2D GetDepthDebugTexture()
+        {
+            var width = Mathf.Max(2, gridColumns + 1);
+            var height = Mathf.Max(2, gridRows + 1);
+            if (_depthDebugTexture != null &&
+                _depthDebugTexture.width == width &&
+                _depthDebugTexture.height == height)
+            {
+                return _depthDebugTexture;
+            }
+
+            if (_depthDebugTexture != null)
+            {
+                Destroy(_depthDebugTexture);
+            }
+
+            _depthDebugTexture = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            _depthDebugTexture.wrapMode = TextureWrapMode.Clamp;
+            _depthDebugTexture.filterMode = FilterMode.Bilinear;
+            return _depthDebugTexture;
         }
 
         private void RebuildSurfaceMesh()
@@ -361,12 +396,14 @@ namespace QuestVisionStream
                     {
                         _vertices[vertexIndex] = worldPoint;
                         _lastVertexHitFlags[vertexIndex] = true;
+                        _lastVertexDepths[vertexIndex] = Vector3.Distance(ray.origin, worldPoint);
                     }
                     else
                     {
                         var depth = SampleDepthAt(u, v);
                         _vertices[vertexIndex] = ray.origin + ray.direction.normalized * depth;
                         _lastVertexHitFlags[vertexIndex] = false;
+                        _lastVertexDepths[vertexIndex] = depth;
                     }
                 }
             }
@@ -378,6 +415,7 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDepthDebugTexture();
             UpdateDebugMarkers();
             UpdateWireframeDebug();
         }
@@ -440,11 +478,13 @@ namespace QuestVisionStream
                         var clampedWarpPoint = shellPose.position + worldDirection.normalized * clampedDistance;
                         _vertices[vertexIndex] = Vector3.Lerp(shellPoint, clampedWarpPoint, fullViewDepthWarpBlend);
                         _lastVertexHitFlags[vertexIndex] = true;
+                        _lastVertexDepths[vertexIndex] = hitDistance;
                     }
                     else
                     {
                         _vertices[vertexIndex] = shellPoint;
                         _lastVertexHitFlags[vertexIndex] = false;
+                        _lastVertexDepths[vertexIndex] = radius;
                     }
                 }
             }
@@ -459,6 +499,7 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDepthDebugTexture();
             UpdateDebugMarkers();
             UpdateWireframeDebug();
         }
@@ -579,6 +620,41 @@ namespace QuestVisionStream
             }
         }
 
+        private void UpdateDepthDebugTexture()
+        {
+            if (questVisionStreamEvents == null ||
+                questVisionStreamEvents.CurrentDisplayMode != QuestVisionStreamEvents.DisplayMode.DepthMapView ||
+                _lastVertexDepths == null)
+            {
+                return;
+            }
+
+            var texture = GetDepthDebugTexture();
+            var pixels = new Color[texture.width * texture.height];
+            var maxDepth = Mathf.Max(0.5f, depthDebugMaxMeters);
+            var width = texture.width;
+            var height = texture.height;
+
+            for (var i = 0; i < pixels.Length && i < _lastVertexDepths.Length; i++)
+            {
+                var sourceRow = i / width;
+                var column = i % width;
+                var flippedIndex = (height - 1 - sourceRow) * width + column;
+
+                if (_lastVertexHitFlags != null && i < _lastVertexHitFlags.Length && !_lastVertexHitFlags[i])
+                {
+                    pixels[flippedIndex] = depthDebugNoHitColor;
+                    continue;
+                }
+
+                var normalized = Mathf.Clamp01(_lastVertexDepths[i] / maxDepth);
+                pixels[flippedIndex] = Color.Lerp(depthDebugNearColor, depthDebugFarColor, normalized);
+            }
+
+            texture.SetPixels(pixels);
+            texture.Apply(false, false);
+        }
+
         private ProjectionStyle GetActiveProjectionStyle()
         {
             if (questVisionStreamEvents != null &&
@@ -589,6 +665,12 @@ namespace QuestVisionStream
 
             if (questVisionStreamEvents != null &&
                 questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames)
+            {
+                return ProjectionStyle.CameraCylinder;
+            }
+
+            if (questVisionStreamEvents != null &&
+                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView)
             {
                 return ProjectionStyle.CameraCylinder;
             }
@@ -630,7 +712,17 @@ namespace QuestVisionStream
 
                     var cameraPoint = ImagePointToCameraPlanePoint(intrinsics, pixel, distance);
                     _vertices[vertexIndex] = planePose.position + planePose.rotation * cameraPoint;
-                    _lastVertexHitFlags[vertexIndex] = false;
+                    var worldDirection = (planePose.rotation * cameraPoint).normalized;
+                    if (TryGetEnvironmentWorldPoint(new Ray(planePose.position, worldDirection), out var worldPoint))
+                    {
+                        _lastVertexHitFlags[vertexIndex] = true;
+                        _lastVertexDepths[vertexIndex] = Vector3.Distance(planePose.position, worldPoint);
+                    }
+                    else
+                    {
+                        _lastVertexHitFlags[vertexIndex] = false;
+                        _lastVertexDepths[vertexIndex] = distance;
+                    }
                 }
             }
 
@@ -639,6 +731,7 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDepthDebugTexture();
             UpdateDebugMarkers();
             UpdateWireframeDebug();
         }
@@ -676,7 +769,17 @@ namespace QuestVisionStream
                         cameraCurvedHorizontalOverfill,
                         cameraCurvedVerticalOverfill);
                     _vertices[vertexIndex] = cylinderPose.position + cylinderPose.rotation * cameraPoint;
-                    _lastVertexHitFlags[vertexIndex] = false;
+                    var worldDirection = (cylinderPose.rotation * cameraDirection).normalized;
+                    if (TryGetEnvironmentWorldPoint(new Ray(cylinderPose.position, worldDirection), out var worldPoint))
+                    {
+                        _lastVertexHitFlags[vertexIndex] = true;
+                        _lastVertexDepths[vertexIndex] = Vector3.Distance(cylinderPose.position, worldPoint);
+                    }
+                    else
+                    {
+                        _lastVertexHitFlags[vertexIndex] = false;
+                        _lastVertexDepths[vertexIndex] = fallbackDepthMeters + shellDepthOffsetMeters;
+                    }
                 }
             }
 
@@ -685,6 +788,7 @@ namespace QuestVisionStream
             _surfaceMesh.triangles = _triangles;
             _surfaceMesh.RecalculateNormals();
             _surfaceMesh.RecalculateBounds();
+            UpdateDepthDebugTexture();
             UpdateDebugMarkers();
             UpdateWireframeDebug();
         }
@@ -810,12 +914,16 @@ namespace QuestVisionStream
             _statusText.text =
                 (activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
                     ? "Camera-plane mode\n"
+                    : questVisionStreamEvents != null &&
+                      questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView
+                        ? "Depth map mode\n"
                     : activeProjectionStyle == ProjectionStyle.CameraCylinder
                         ? "Camera-curved mode\n"
                         : "World-aware mode\n") +
                 $"Projection: {LastProjectionMode}\n" +
                 $"Pose source: {LastPoseMode}\n" +
                 projectionDetails +
+                $"Depth debug max: {depthDebugMaxMeters:0.00}m\n" +
                 $"Remote track: {remoteTrackState}\n" +
                 $"Mesh grid: {meshSize}\n" +
                 $"Warp active: {warpActive}\n" +

@@ -82,6 +82,8 @@ If you only see passthrough video in Unity, verify:
   - `docs/pi-objectives-tracker.md`
 - Current engineering tracker:
   - `docs/engineering-tracker.md`
+- Curved return-view tuning guide:
+  - `docs/curved-return-view-tuning-guide.md`
 - Integration / architecture notes:
   - `docs/questvisionstream-integration.md`
 - Historical Quest setup doc:

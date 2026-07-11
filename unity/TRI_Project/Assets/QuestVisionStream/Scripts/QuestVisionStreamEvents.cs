@@ -13,6 +13,7 @@ namespace QuestVisionStream
             ReturnedFrames,
             WorldAwareReturnedFrames,
             CameraCorrectPlaneReturnedFrames,
+            DepthMapView,
             MetadataOnly
         }
 
@@ -150,6 +151,10 @@ namespace QuestVisionStream
                 }
                 else if (IsKeyPressed(KeyCode.Alpha5))
                 {
+                    SetDisplayMode(DisplayMode.DepthMapView);
+                }
+                else if (IsKeyPressed(KeyCode.Alpha6))
+                {
                     SetDisplayMode(DisplayMode.MetadataOnly);
                 }
             }
@@ -185,6 +190,9 @@ namespace QuestVisionStream
                     break;
                 case DisplayMode.ReturnedFrames:
                     SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
+                    break;
+                case DisplayMode.WorldAwareReturnedFrames:
+                    SetDisplayMode(DisplayMode.DepthMapView);
                     break;
                 default:
                     SetDisplayMode(DisplayMode.PassthroughPreview);
@@ -837,12 +845,13 @@ namespace QuestVisionStream
                 DisplayMode.ReturnedFrames => "return view (flat)",
                 DisplayMode.WorldAwareReturnedFrames => "return view (curved)",
                 DisplayMode.CameraCorrectPlaneReturnedFrames => "return view (camera-plane debug)",
+                DisplayMode.DepthMapView => "depth map view",
                 DisplayMode.MetadataOnly => "metadata only",
                 _ => displayMode.ToString()
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> curved"
+                ? "Left or right thumbstick click: cycle normal -> flat -> curved -> depth"
                 : "Toggle disabled";
 
             _comparisonText.text =
@@ -894,7 +903,8 @@ namespace QuestVisionStream
             {
                 _createdCanvas.gameObject.SetActive(
                     displayMode != DisplayMode.WorldAwareReturnedFrames &&
-                    displayMode != DisplayMode.CameraCorrectPlaneReturnedFrames);
+                    displayMode != DisplayMode.CameraCorrectPlaneReturnedFrames &&
+                    displayMode != DisplayMode.DepthMapView);
             }
 
             if (returnedFrameRawImage != null)
@@ -1012,7 +1022,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Metadata";
+                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata";
 
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }

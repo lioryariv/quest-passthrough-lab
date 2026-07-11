@@ -18,5 +18,8 @@ Current PI tracker:
 Integration details:
 - `docs/questvisionstream-integration.md`
 
+Curved return-view tuning:
+- `docs/curved-return-view-tuning-guide.md`
+
 Historical Unity deployment setup:
 - `docs/unity-phase-1-quest-setup.md`
