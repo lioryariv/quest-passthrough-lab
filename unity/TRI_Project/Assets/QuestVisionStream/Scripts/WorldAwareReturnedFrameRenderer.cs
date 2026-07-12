@@ -29,7 +29,9 @@ namespace QuestVisionStream
         [SerializeField] private int gridColumns = 20;
         [SerializeField] private int gridRows = 14;
         [SerializeField] private float fallbackDepthMeters = 2.0f;
-        [SerializeField] private float headLockedCurvedCylinderRadiusMeters = 1.15f;
+        [SerializeField] private float flatCurvedCylinderRadiusMeters = 1.15f;
+        [SerializeField] private float flatCurvedHorizontalOverfill = 1.35f;
+        [SerializeField] private float flatCurvedVerticalOverfill = 1.1f;
         [SerializeField] private float cameraCorrectPlaneDistanceMeters = 1.0f;
         [HideInInspector]
         [FormerlySerializedAs("cameraPlaneHorizontalFovScale")]
@@ -797,7 +799,7 @@ namespace QuestVisionStream
             var verticalOffsetMeters = questVisionStreamEvents != null
                 ? questVisionStreamEvents.ReturnedFrameVerticalOffsetMeters
                 : -0.12f;
-            var radius = Mathf.Max(0.2f, cameraCurvedCylinderRadiusMeters);
+            var radius = Mathf.Max(0.2f, flatCurvedCylinderRadiusMeters);
 
             _surfaceObject.transform.position = headAnchor.position + headAnchor.up * verticalOffsetMeters;
             _surfaceObject.transform.rotation = headAnchor.rotation;
@@ -814,10 +816,10 @@ namespace QuestVisionStream
                     var v = row / (float)rows;
                     var x = (u - 0.5f) * widthMeters;
                     var y = (0.5f - v) * heightMeters;
-                    var horizontalAngle = (x * Mathf.Max(0.5f, cameraCurvedHorizontalOverfill)) / radius;
+                    var horizontalAngle = (x * Mathf.Max(0.5f, flatCurvedHorizontalOverfill)) / radius;
                     var curvedX = Mathf.Sin(horizontalAngle) * radius;
                     var curvedZ = distanceMeters + (Mathf.Cos(horizontalAngle) - 1f) * radius;
-                    var curvedY = y * Mathf.Max(0.5f, cameraCurvedVerticalOverfill);
+                    var curvedY = y * Mathf.Max(0.5f, flatCurvedVerticalOverfill);
 
                     _vertices[vertexIndex] = new Vector3(curvedX, curvedY, curvedZ);
                     _lastVertexHitFlags[vertexIndex] = false;
@@ -1080,7 +1082,7 @@ namespace QuestVisionStream
                 : useEnvironmentRaycast && _lastEnvironmentHitCount > 0;
             var meshSize = $"{Mathf.Max(2, gridColumns)}x{Mathf.Max(2, gridRows)}";
             var projectionDetails = activeProjectionStyle == ProjectionStyle.HeadLockedCurvedPanel
-                ? $"Panel distance: {(questVisionStreamEvents?.ReturnedFrameDistanceMeters ?? 1.05f):0.00}m, width: {(questVisionStreamEvents?.ReturnedFrameWidthMeters ?? 1.20f):0.00}m, radius: {cameraCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}\n"
+                ? $"Panel distance: {(questVisionStreamEvents?.ReturnedFrameDistanceMeters ?? 1.05f):0.00}m, width: {(questVisionStreamEvents?.ReturnedFrameWidthMeters ?? 1.20f):0.00}m, radius: {flatCurvedCylinderRadiusMeters:0.00}m, H overfill: {flatCurvedHorizontalOverfill:0.00}, V overfill: {flatCurvedVerticalOverfill:0.00}\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
                 ? $"Plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, exact intrinsics/extrinsics plane\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCylinder
