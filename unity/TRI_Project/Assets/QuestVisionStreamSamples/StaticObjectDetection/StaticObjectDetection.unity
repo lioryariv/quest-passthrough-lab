@@ -1915,11 +1915,11 @@ MonoBehaviour:
   gridRows: 28
   fallbackDepthMeters: 2
   headLockedCurvedCylinderRadiusMeters: 1.15
-  cameraCorrectPlaneDistanceMeters: 1
+  cameraCorrectPlaneDistanceMeters: 1.3
   cameraPlaneHorizontalOverfill: 1.5
   cameraPlaneVerticalOverfill: 1.5
-  cameraCurvedCylinderRadiusMeters: 3
-  cameraCurvedHorizontalOverfill: 1.3
+  cameraCurvedCylinderRadiusMeters: 1.5
+  cameraCurvedHorizontalOverfill: 1.5
   cameraCurvedVerticalOverfill: 1.7
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15

@@ -601,14 +601,18 @@ namespace QuestVisionStream
         private static Vector3 BendCameraPlanePointOntoViewerWrappedCylinder(
             Vector3 cameraPlanePoint,
             float radius,
-            float tangentDistanceMeters)
+            float tangentDistanceMeters,
+            float horizontalOverfill,
+            float verticalOverfill)
         {
             var safeRadius = Mathf.Max(0.2f, radius);
             var tangentDistance = Mathf.Max(0.1f, tangentDistanceMeters);
-            var horizontalAngle = cameraPlanePoint.x / safeRadius;
+            var stretchedX = cameraPlanePoint.x * Mathf.Max(0.5f, horizontalOverfill);
+            var stretchedY = cameraPlanePoint.y * Mathf.Max(0.5f, verticalOverfill);
+            var horizontalAngle = stretchedX / safeRadius;
             var x = Mathf.Sin(horizontalAngle) * safeRadius;
             var z = tangentDistance + (Mathf.Cos(horizontalAngle) - 1f) * safeRadius;
-            return new Vector3(x, cameraPlanePoint.y, z);
+            return new Vector3(x, stretchedY, z);
         }
 
         private static Vector3 IntersectCameraRayWithPlane(Vector3 cameraDirection, float distanceMeters)
@@ -903,13 +907,10 @@ namespace QuestVisionStream
                     var vertexIndex = row * vertexColumns + column;
                     var u = column / (float)columns;
                     var v = row / (float)rows;
-                    var pixel = GetOverfilledPixel(
-                        width,
-                        height,
-                        u,
-                        v,
-                        cameraCurvedHorizontalOverfill,
-                        cameraCurvedVerticalOverfill);
+                    var rayV = invertYAxisForCameraRay ? 1f - v : v;
+                    var pixel = new Vector2Int(
+                        Mathf.RoundToInt(u * width),
+                        Mathf.RoundToInt(rayV * height));
 
                     var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel);
                     var cameraPlanePoint = ImagePointToCameraPlanePoint(
@@ -919,7 +920,9 @@ namespace QuestVisionStream
                     var cameraPoint = BendCameraPlanePointOntoViewerWrappedCylinder(
                         cameraPlanePoint,
                         radius,
-                        tangentDistance);
+                        tangentDistance,
+                        cameraCurvedHorizontalOverfill,
+                        cameraCurvedVerticalOverfill);
                     _vertices[vertexIndex] = cylinderPose.position + cylinderPose.rotation * cameraPoint;
                     var worldDirection = (cylinderPose.rotation * cameraDirection).normalized;
                     if (TryGetEnvironmentWorldPoint(new Ray(cylinderPose.position, worldDirection), out var worldPoint))
