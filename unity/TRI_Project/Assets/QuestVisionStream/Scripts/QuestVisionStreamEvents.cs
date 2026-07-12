@@ -139,11 +139,6 @@ namespace QuestVisionStream
 
         private void Start()
         {
-            if (displayMode == DisplayMode.CurvedFlatPanelReturnedFrames)
-            {
-                displayMode = DisplayMode.WorldAwareReturnedFrames;
-            }
-
             ApplyDisplayModeState();
             EnsureComparisonToggleUi();
         }
@@ -195,6 +190,10 @@ namespace QuestVisionStream
                 {
                     SetDisplayMode(DisplayMode.StereoPerEyeCurvedPassthrough);
                 }
+                else if (IsKeyPressed(KeyCode.Alpha9))
+                {
+                    SetDisplayMode(DisplayMode.CurvedFlatPanelReturnedFrames);
+                }
             }
 
             HandleRuntimeProcessorCycling();
@@ -224,11 +223,6 @@ namespace QuestVisionStream
 
         public void SetDisplayMode(DisplayMode mode)
         {
-            if (mode == DisplayMode.CurvedFlatPanelReturnedFrames)
-            {
-                mode = DisplayMode.WorldAwareReturnedFrames;
-            }
-
             displayMode = mode;
             ApplyDisplayModeState();
             UpdateComparisonText();
@@ -253,6 +247,9 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.ReturnedFrames);
                     break;
                 case DisplayMode.ReturnedFrames:
+                    SetDisplayMode(DisplayMode.CurvedFlatPanelReturnedFrames);
+                    break;
+                case DisplayMode.CurvedFlatPanelReturnedFrames:
                     SetDisplayMode(DisplayMode.CameraCorrectPlaneReturnedFrames);
                     break;
                 case DisplayMode.CameraCorrectPlaneReturnedFrames:
@@ -1033,6 +1030,7 @@ namespace QuestVisionStream
             {
                 DisplayMode.PassthroughPreview => "normal view",
                 DisplayMode.ReturnedFrames => "return view (flat)",
+                DisplayMode.CurvedFlatPanelReturnedFrames => "return view (flat curved wrap)",
                 DisplayMode.WorldAwareReturnedFrames => "return view (curved)",
                 DisplayMode.CameraCorrectPlaneReturnedFrames => "return view (camera-plane aligned)",
                 DisplayMode.DepthMapView => "depth map view",
@@ -1043,7 +1041,7 @@ namespace QuestVisionStream
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> plane -> curved -> depth"
+                ? "Left or right thumbstick click: cycle normal -> flat -> flat-curved -> plane -> curved -> depth"
                 : "Toggle disabled";
 
             var processorHint = allowQuestProcessorCycling
@@ -1053,7 +1051,7 @@ namespace QuestVisionStream
             _comparisonText.text =
                 $"View: {modeLabel}\n" +
                 $"{controlHint}\n" +
-                "X: stereo plane | Y: stereo curved\n" +
+                "9: flat curved wrap | X: stereo plane | Y: stereo curved\n" +
                 processorHint;
         }
 
@@ -1221,7 +1219,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata  7 StereoPlane  8 StereoCurved | X StereoPlane | Y StereoCurved";
+                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurvedWrap | X StereoPlane | Y StereoCurved";
 
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }

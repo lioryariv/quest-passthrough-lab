@@ -64,7 +64,7 @@ namespace QuestVisionStream
         [SerializeField] private float depthDebugMaxMeters = 4.0f;
         [SerializeField] private Color depthDebugNearColor = new Color(1f, 1f, 1f, 1f);
         [SerializeField] private Color depthDebugFarColor = new Color(0f, 0f, 0f, 1f);
-        [SerializeField] private Color depthDebugNoHitColor = new Color(1f, 0f, 1f, 1f);
+        [SerializeField] private Color depthDebugNoHitColor = new Color(0f, 0f, 0f, 1f);
         [Header("Debug")]
         [SerializeField] private bool showVertexDebug = false;
         [SerializeField] private bool showWireframeDebug = false;
@@ -138,12 +138,13 @@ namespace QuestVisionStream
 
             var displayMode = questVisionStreamEvents.CurrentDisplayMode;
             var shouldRender =
-                               (displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
+                               (displayMode == QuestVisionStreamEvents.DisplayMode.CurvedFlatPanelReturnedFrames ||
+                                displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView) &&
                                (displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView ||
                                 (questVisionStreamEvents.ReturnedFrameDisplayTexture != null &&
-                                 questVisionStreamEvents.RemoteVideoTrackState == "frames-active"));
+                                 questVisionStreamEvents.HasLiveReturnedFrames));
             EnsureSurface();
 
             if (_surfaceObject != null)
@@ -735,6 +736,12 @@ namespace QuestVisionStream
         private ProjectionStyle GetActiveProjectionStyle()
         {
             if (questVisionStreamEvents != null &&
+                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.CurvedFlatPanelReturnedFrames)
+            {
+                return ProjectionStyle.HeadLockedCurvedPanel;
+            }
+
+            if (questVisionStreamEvents != null &&
                 questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames)
             {
                 return ProjectionStyle.CameraCorrectPlane;
@@ -790,7 +797,7 @@ namespace QuestVisionStream
             var verticalOffsetMeters = questVisionStreamEvents != null
                 ? questVisionStreamEvents.ReturnedFrameVerticalOffsetMeters
                 : -0.12f;
-            var radius = Mathf.Max(0.2f, headLockedCurvedCylinderRadiusMeters);
+            var radius = Mathf.Max(0.2f, cameraCurvedCylinderRadiusMeters);
 
             _surfaceObject.transform.position = headAnchor.position + headAnchor.up * verticalOffsetMeters;
             _surfaceObject.transform.rotation = headAnchor.rotation;
@@ -1073,7 +1080,7 @@ namespace QuestVisionStream
                 : useEnvironmentRaycast && _lastEnvironmentHitCount > 0;
             var meshSize = $"{Mathf.Max(2, gridColumns)}x{Mathf.Max(2, gridRows)}";
             var projectionDetails = activeProjectionStyle == ProjectionStyle.HeadLockedCurvedPanel
-                ? $"Panel distance: {(questVisionStreamEvents?.ReturnedFrameDistanceMeters ?? 1.05f):0.00}m, width: {(questVisionStreamEvents?.ReturnedFrameWidthMeters ?? 1.20f):0.00}m, radius: {headLockedCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}\n"
+                ? $"Panel distance: {(questVisionStreamEvents?.ReturnedFrameDistanceMeters ?? 1.05f):0.00}m, width: {(questVisionStreamEvents?.ReturnedFrameWidthMeters ?? 1.20f):0.00}m, radius: {cameraCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
                 ? $"Plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, exact intrinsics/extrinsics plane\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCylinder
