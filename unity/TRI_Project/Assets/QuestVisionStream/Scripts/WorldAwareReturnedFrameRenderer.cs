@@ -1,6 +1,7 @@
 using PassthroughCameraSamples;
 using PassthroughCameraSamples.MultiObjectDetection;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 namespace QuestVisionStream
@@ -30,8 +31,16 @@ namespace QuestVisionStream
         [SerializeField] private float fallbackDepthMeters = 2.0f;
         [SerializeField] private float headLockedCurvedCylinderRadiusMeters = 1.15f;
         [SerializeField] private float cameraCorrectPlaneDistanceMeters = 1.0f;
+        [HideInInspector]
+        [FormerlySerializedAs("cameraPlaneHorizontalFovScale")]
+        [SerializeField] private float cameraPlaneHorizontalOverfill = 1.0f;
+        [HideInInspector]
+        [FormerlySerializedAs("cameraPlaneVerticalFovScale")]
+        [SerializeField] private float cameraPlaneVerticalOverfill = 1.0f;
         [SerializeField] private float cameraCurvedCylinderRadiusMeters = 0.7f;
+        [FormerlySerializedAs("cameraCurvedHorizontalFovScale")]
         [SerializeField] private float cameraCurvedHorizontalOverfill = 1.35f;
+        [FormerlySerializedAs("cameraCurvedVerticalFovScale")]
         [SerializeField] private float cameraCurvedVerticalOverfill = 1.1f;
         [SerializeField] private bool forceOpaqueCurvedReplacement = true;
         [SerializeField] private float fullViewShellRadiusMeters = 0.85f;
@@ -129,8 +138,7 @@ namespace QuestVisionStream
 
             var displayMode = questVisionStreamEvents.CurrentDisplayMode;
             var shouldRender =
-                               (displayMode == QuestVisionStreamEvents.DisplayMode.CurvedFlatPanelReturnedFrames ||
-                                displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
+                               (displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView) &&
                                (displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView ||
@@ -517,15 +525,19 @@ namespace QuestVisionStream
             UpdateWireframeDebug();
         }
 
-        private static Vector3 ImagePointToCameraDirection(PassthroughCameraIntrinsics intrinsics, Vector2Int pixel, float fovScale = 1f)
+        private static Vector3 ImagePointToCameraDirection(
+            PassthroughCameraIntrinsics intrinsics,
+            Vector2Int pixel,
+            float horizontalFovScale = 1f,
+            float verticalFovScale = 1f)
         {
             var fx = Mathf.Max(0.0001f, intrinsics.FocalLength.x);
             var fy = Mathf.Max(0.0001f, intrinsics.FocalLength.y);
             var cx = intrinsics.PrincipalPoint.x;
             var cy = intrinsics.PrincipalPoint.y;
 
-            var x = ((pixel.x - cx) / fx) * Mathf.Max(0.5f, fovScale);
-            var y = ((pixel.y - cy) / fy) * Mathf.Max(0.5f, fovScale);
+            var x = ((pixel.x - cx) / fx) * Mathf.Max(0.5f, horizontalFovScale);
+            var y = ((pixel.y - cy) / fy) * Mathf.Max(0.5f, verticalFovScale);
             return new Vector3(x, y, 1f).normalized;
         }
 
@@ -556,20 +568,73 @@ namespace QuestVisionStream
             return cameraDirection * t;
         }
 
-        private static Vector3 BendCameraPlanePointOntoCylinder(
+        private static Vector3 IntersectCameraRayWithOutwardCylinder(
+            Vector3 cameraDirection,
+            float radius,
+            float tangentDistanceMeters)
+        {
+            var safeRadius = Mathf.Max(0.2f, radius);
+            var tangentDistance = Mathf.Max(0.1f, tangentDistanceMeters);
+            var cylinderCenterZ = tangentDistance + safeRadius;
+            var a = cameraDirection.x * cameraDirection.x + cameraDirection.z * cameraDirection.z;
+
+            if (a < 0.0001f)
+            {
+                return new Vector3(0f, 0f, tangentDistance);
+            }
+
+            var b = -2f * cylinderCenterZ * cameraDirection.z;
+            var c = cylinderCenterZ * cylinderCenterZ - safeRadius * safeRadius;
+            var discriminant = b * b - 4f * a * c;
+            if (discriminant < 0f)
+            {
+                return IntersectCameraRayWithPlane(cameraDirection, tangentDistance);
+            }
+
+            var sqrtDiscriminant = Mathf.Sqrt(discriminant);
+            var t0 = (-b - sqrtDiscriminant) / (2f * a);
+            var t1 = (-b + sqrtDiscriminant) / (2f * a);
+            var t = t0 > 0.0001f ? t0 : t1 > 0.0001f ? t1 : tangentDistance / Mathf.Max(0.0001f, cameraDirection.z);
+            return cameraDirection * t;
+        }
+
+        private static Vector3 BendCameraPlanePointOntoViewerWrappedCylinder(
             Vector3 cameraPlanePoint,
             float radius,
+            float tangentDistanceMeters)
+        {
+            var safeRadius = Mathf.Max(0.2f, radius);
+            var tangentDistance = Mathf.Max(0.1f, tangentDistanceMeters);
+            var horizontalAngle = cameraPlanePoint.x / safeRadius;
+            var x = Mathf.Sin(horizontalAngle) * safeRadius;
+            var z = tangentDistance + (Mathf.Cos(horizontalAngle) - 1f) * safeRadius;
+            return new Vector3(x, cameraPlanePoint.y, z);
+        }
+
+        private static Vector3 IntersectCameraRayWithPlane(Vector3 cameraDirection, float distanceMeters)
+        {
+            var forward = Mathf.Abs(cameraDirection.z) > 0.0001f ? cameraDirection.z : 0.0001f;
+            var scale = distanceMeters / forward;
+            return cameraDirection * scale;
+        }
+
+        private Vector2Int GetOverfilledPixel(
+            int width,
+            int height,
+            float u,
+            float v,
             float horizontalOverfill,
             float verticalOverfill)
         {
-            var safeRadius = Mathf.Max(0.2f, radius);
-            var horizontalScale = Mathf.Max(0.5f, horizontalOverfill);
-            var verticalScale = Mathf.Max(0.5f, verticalOverfill);
-            var horizontalAngle = (cameraPlanePoint.x * horizontalScale) / safeRadius;
-            var x = Mathf.Sin(horizontalAngle) * safeRadius;
-            var y = cameraPlanePoint.y * verticalScale;
-            var z = Mathf.Cos(horizontalAngle) * safeRadius;
-            return new Vector3(x, y, z);
+            var safeHorizontalOverfill = Mathf.Max(0.5f, horizontalOverfill);
+            var safeVerticalOverfill = Mathf.Max(0.5f, verticalOverfill);
+            var rayU = 0.5f + (u - 0.5f) * safeHorizontalOverfill;
+            var rayBaseV = invertYAxisForCameraRay ? 1f - v : v;
+            var rayV = 0.5f + (rayBaseV - 0.5f) * safeVerticalOverfill;
+
+            return new Vector2Int(
+                Mathf.RoundToInt(rayU * width),
+                Mathf.RoundToInt(rayV * height));
         }
 
         private void UpdatePassthroughVisibility(bool replacementActive)
@@ -665,12 +730,6 @@ namespace QuestVisionStream
 
         private ProjectionStyle GetActiveProjectionStyle()
         {
-            if (questVisionStreamEvents != null &&
-                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.CurvedFlatPanelReturnedFrames)
-            {
-                return ProjectionStyle.HeadLockedCurvedPanel;
-            }
-
             if (questVisionStreamEvents != null &&
                 questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames)
             {
@@ -793,7 +852,8 @@ namespace QuestVisionStream
                         Mathf.RoundToInt(u * width),
                         Mathf.RoundToInt(rayV * height));
 
-                    var cameraPoint = ImagePointToCameraPlanePoint(intrinsics, pixel, distance);
+                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel);
+                    var cameraPoint = IntersectCameraRayWithPlane(cameraDirection, distance);
                     _vertices[vertexIndex] = planePose.position + planePose.rotation * cameraPoint;
                     var worldDirection = (planePose.rotation * cameraPoint).normalized;
                     if (TryGetEnvironmentWorldPoint(new Ray(planePose.position, worldDirection), out var worldPoint))
@@ -832,8 +892,8 @@ namespace QuestVisionStream
 
             var cylinderPose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
             var radius = Mathf.Max(0.2f, cameraCurvedCylinderRadiusMeters);
-            var projectionDistance = Mathf.Max(0.1f, cameraCorrectPlaneDistanceMeters);
-            LastProjectionMode = "camera-cylinder-plane-bend";
+            var tangentDistance = Mathf.Max(0.1f, cameraCorrectPlaneDistanceMeters);
+            LastProjectionMode = "camera-cylinder-viewer-wrap";
             LastPoseMode = "passthrough-camera";
 
             for (var row = 0; row <= rows; row++)
@@ -843,18 +903,23 @@ namespace QuestVisionStream
                     var vertexIndex = row * vertexColumns + column;
                     var u = column / (float)columns;
                     var v = row / (float)rows;
-                    var rayV = invertYAxisForCameraRay ? 1f - v : v;
-                    var pixel = new Vector2Int(
-                        Mathf.RoundToInt(u * width),
-                        Mathf.RoundToInt(rayV * height));
-
-                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel, 1f);
-                    var cameraPlanePoint = ImagePointToCameraPlanePoint(intrinsics, pixel, projectionDistance);
-                    var cameraPoint = BendCameraPlanePointOntoCylinder(
-                        cameraPlanePoint,
-                        radius,
+                    var pixel = GetOverfilledPixel(
+                        width,
+                        height,
+                        u,
+                        v,
                         cameraCurvedHorizontalOverfill,
                         cameraCurvedVerticalOverfill);
+
+                    var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel);
+                    var cameraPlanePoint = ImagePointToCameraPlanePoint(
+                        intrinsics,
+                        pixel,
+                        tangentDistance);
+                    var cameraPoint = BendCameraPlanePointOntoViewerWrappedCylinder(
+                        cameraPlanePoint,
+                        radius,
+                        tangentDistance);
                     _vertices[vertexIndex] = cylinderPose.position + cylinderPose.rotation * cameraPoint;
                     var worldDirection = (cylinderPose.rotation * cameraDirection).normalized;
                     if (TryGetEnvironmentWorldPoint(new Ray(cylinderPose.position, worldDirection), out var worldPoint))
@@ -910,7 +975,7 @@ namespace QuestVisionStream
 
             if (activeProjectionStyle == ProjectionStyle.CameraCylinder)
             {
-                LastProjectionMode = "camera-cylinder-plane-bend";
+                LastProjectionMode = "camera-cylinder-viewer-wrap";
                 return;
             }
 
@@ -1007,9 +1072,9 @@ namespace QuestVisionStream
             var projectionDetails = activeProjectionStyle == ProjectionStyle.HeadLockedCurvedPanel
                 ? $"Panel distance: {(questVisionStreamEvents?.ReturnedFrameDistanceMeters ?? 1.05f):0.00}m, width: {(questVisionStreamEvents?.ReturnedFrameWidthMeters ?? 1.20f):0.00}m, radius: {headLockedCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCorrectPlane
-                ? $"Plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, exact intrinsics FOV plane\n"
+                ? $"Plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, exact intrinsics/extrinsics plane\n"
                 : activeProjectionStyle == ProjectionStyle.CameraCylinder
-                ? $"Cylinder radius: {cameraCurvedCylinderRadiusMeters:0.00}m, base plane distance: {cameraCorrectPlaneDistanceMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}, opaque: {forceOpaqueCurvedReplacement}\n"
+                ? $"Cylinder radius: {cameraCurvedCylinderRadiusMeters:0.00}m, H overfill: {cameraCurvedHorizontalOverfill:0.00}, V overfill: {cameraCurvedVerticalOverfill:0.00}, opaque: {forceOpaqueCurvedReplacement}\n"
                 : activeProjectionStyle == ProjectionStyle.FullViewShell
                 ? $"Shell radius: {fullViewShellRadiusMeters:0.00}m, FOV scale: {fullViewFovScale:0.00}, depth warp: {enableDepthWarpOnFullViewShell}\n"
                 : usePerVertexEnvironmentRaycast

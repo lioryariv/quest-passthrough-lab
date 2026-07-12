@@ -1914,10 +1914,13 @@ MonoBehaviour:
   gridColumns: 40
   gridRows: 28
   fallbackDepthMeters: 2
+  headLockedCurvedCylinderRadiusMeters: 1.15
   cameraCorrectPlaneDistanceMeters: 1
-  cameraCurvedCylinderRadiusMeters: 1
-  cameraCurvedHorizontalOverfill: 1.5
-  cameraCurvedVerticalOverfill: 1.6
+  cameraPlaneHorizontalOverfill: 1.5
+  cameraPlaneVerticalOverfill: 1.5
+  cameraCurvedCylinderRadiusMeters: 3
+  cameraCurvedHorizontalOverfill: 1.3
+  cameraCurvedVerticalOverfill: 1.7
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
   fullViewFovScale: 1.55
@@ -2032,6 +2035,11 @@ MonoBehaviour:
   perEyeShader: {fileID: 4800000, guid: d9475cc45c734e41b65aa72ae5013171, type: 3}
   placementMode: 0
   planeDistanceMeters: 1
+  curvedRadiusMeters: 1
+  curvedHorizontalOverfill: 1.4
+  curvedVerticalOverfill: 1.45
+  curvedGridColumns: 40
+  curvedGridRows: 28
   headLockedHorizontalOffsetMeters: 0.18
   headLockedVerticalOffsetMeters: 0
   headLockedPlaneWidthMeters: 1.2
