@@ -13,7 +13,7 @@ GameObject:
   - component: {fileID: 2740042396379930347}
   - component: {fileID: 5010020030040050060}
   m_Layer: 0
-  m_Name: PCAVideoStreamer
+  m_Name: DecartPassthroughStreamer
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -49,7 +49,7 @@ MonoBehaviour:
   passthroughCameraManager: {fileID: 0}
   localPreviewRawImage: {fileID: 0}
   webRtcConnection: {fileID: 5010020030040050060}
-  signalingServerUrl: wss://8238-50-147-174-194.ngrok-free.app
+  signalingServerUrl: wss://REPLACE-WITH-CURRENT-NGROK-URL.ngrok-free.app
   streamResolution: {x: 1280, y: 960}
   preservePassthroughAspect: 1
   autoConnect: 1
@@ -100,7 +100,7 @@ MonoBehaviour:
   MirageWebSocket: wss://api3.decart.ai/v1/stream-trial?model=mirage
   LucyWebSocket: wss://api3.decart.ai/v1/stream-trial?model=lucy_v2v_720p_rt
   UseCustomWebSocketEndpoint: 1
-  CustomWebSocketEndpoint: wss://8238-50-147-174-194.ngrok-free.app
+  CustomWebSocketEndpoint: wss://REPLACE-WITH-CURRENT-NGROK-URL.ngrok-free.app
   UseLucyModel: 0
   StunServerAddress: stun:stun.l.google.com:19302
   LocalPeerId: PeerId

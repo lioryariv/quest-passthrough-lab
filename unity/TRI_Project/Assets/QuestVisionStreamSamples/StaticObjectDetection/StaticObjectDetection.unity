@@ -1915,12 +1915,12 @@ MonoBehaviour:
   gridRows: 28
   fallbackDepthMeters: 2
   flatCurvedCylinderRadiusMeters: 1.15
-  flatCurvedHorizontalOverfill: 1.5
-  flatCurvedVerticalOverfill: 1.7
+  flatCurvedHorizontalOverfill: 1.65
+  flatCurvedVerticalOverfill: 1.8
   cameraCorrectPlaneDistanceMeters: 1.5
   cameraPlaneHorizontalOverfill: 1.5
   cameraPlaneVerticalOverfill: 1.5
-  cameraCurvedCylinderRadiusMeters: 1.5
+  cameraCurvedCylinderRadiusMeters: 5
   cameraCurvedHorizontalOverfill: 1.5
   cameraCurvedVerticalOverfill: 1.7
   forceOpaqueCurvedReplacement: 1
@@ -2078,7 +2078,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: m_Name
-      value: PCAVideoStreamer
+      value: DecartPassthroughStreamer
       objectReference: {fileID: 0}
     - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: m_IsActive
@@ -2157,24 +2157,8 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnUsername
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnServerUrl
-      value: turn:openrelay.metered.ca:443?transport=tcp
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnCredential
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: enableTurnServer
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://8238-50-147-174-194.ngrok-free.app
+      value: wss://REPLACE-WITH-CURRENT-NGROK-URL.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager

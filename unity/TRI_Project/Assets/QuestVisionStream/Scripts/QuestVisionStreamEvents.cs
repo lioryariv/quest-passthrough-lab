@@ -20,13 +20,6 @@ namespace QuestVisionStream
             CurvedFlatPanelReturnedFrames
         }
 
-        public enum ReturnedFrameTransportMode
-        {
-            AutoPreferWebRtc,
-            WebRtcOnly,
-            DataChannelOnly
-        }
-
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
         public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
         public Texture2D ReturnedFrameTexture => _returnedFrameTexture;
@@ -57,8 +50,6 @@ namespace QuestVisionStream
         [SerializeField] private float returnedFrameVerticalOffsetMeters = -0.12f;
         [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
         [SerializeField] private bool flipReturnedFrameVertically = false;
-        [SerializeField] private ReturnedFrameTransportMode returnedFrameTransportMode = ReturnedFrameTransportMode.WebRtcOnly;
-        [SerializeField] private bool preferRemoteWebRtcFrames = true;
         [SerializeField] private float remoteTrackStartupTimeoutSeconds = 2.5f;
         [SerializeField] private bool pointSampleFlatBenchmark = false;
         [SerializeField] private int maxRemoteFrameApplyFps = 30;
@@ -82,23 +73,13 @@ namespace QuestVisionStream
         private string _remoteVideoTrackState = "unknown";
         private string _returnedFrameSource = "none";
         private float _remoteVideoTrackStateChangedAt;
-        private int _lastRemoteFrameIndex = -1;
-        private long _lastLegacyRemoteFrameIndex = -1;
         private int _lastRemoteWidth;
         private int _lastRemoteHeight;
         private bool _hasDisplayedReturnedFrame;
-        private string _androidCaptureSize = "n/a";
-        private long _androidRejectedFrameCount;
-        private int _remoteBadFrameCount;
-        private int _remoteResolutionChangeCount;
-        private int _remoteTrackRestartCount;
         private bool _benchmarkUnstable;
         private string _benchmarkFailureReason = "none";
-        private int _lastRemoteByteCount;
         private string _lastBenchmarkLogLine;
-        private float _lastRemoteFrameAppliedAt;
         private float _smoothedVideoFramesPerSecond;
-        private int _lastBinaryFrameIndex = -1;
         private bool _peerConnectionActive;
         private string _activeProcessorName = "unknown";
         private string[] _availableProcessors = Array.Empty<string>();
@@ -198,8 +179,6 @@ namespace QuestVisionStream
 
             HandleRuntimeProcessorCycling();
 
-            TryUpdateDataChannelBinaryFrame();
-            TryUpdateRemoteVideoFrame();
             UpdateRemoteTrackWatchdog();
             UpdateStatsText();
             UpdateComparisonText();
@@ -269,14 +248,8 @@ namespace QuestVisionStream
 
         public void RequestProcessorState()
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (!_peerConnectionActive)
-            {
-                return;
-            }
-
-            QuestVisionStreamBridge.SendDataChannelMessage("{\"type\":\"control\",\"action\":\"get_processor_state\"}");
-#endif
+            // The Decart transport intentionally has no control data channel yet.
+            // Processor selection remains a laptop-server launch setting for now.
         }
 
         public bool TryGetReturnedFrameInfo(out ReturnedFrameInfo info)
@@ -354,7 +327,7 @@ namespace QuestVisionStream
             _lastRemoteHeight = Mathf.Max(2, texture.height);
             _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
             _lastVideoFrameReceivedAt = Time.unscaledTime;
-            _lastRemoteFrameAppliedAt = _lastVideoFrameReceivedAt;
+            _videoFramesSeen++;
             _returnedFrameSource = "webrtc-track-external";
             _remoteVideoTrackState = "frames-active";
             MarkReturnedVideoReady();
@@ -398,23 +371,6 @@ namespace QuestVisionStream
                     LastEventMessage = $"Video frame received ({payload.width}x{payload.height})";
                     Debug.Log($"QuestVisionStreamEvents: returned frame received ({payload.width}x{payload.height})");
                     _lastVideoFrameMessage = payload;
-                    if (!ShouldUseRemoteVideoFrames())
-                    {
-                        _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
-                        _lastVideoFrameReceivedAt = Time.unscaledTime;
-                        _videoFramesSeen++;
-                        _returnedFrameSource = "data-channel";
-                        if (displayMode == DisplayMode.ReturnedFrames ||
-                            displayMode == DisplayMode.CameraCorrectPlaneReturnedFrames ||
-                            displayMode == DisplayMode.WorldAwareReturnedFrames)
-                        {
-                            DisplayVideoFrame(payload);
-                        }
-                        else
-                        {
-                            EnsureReturnedFrameTarget();
-                        }
-                    }
                     break;
                 case "video_frame_binary_meta":
                     LastEventMessage = $"Binary video frame announced ({payload.width}x{payload.height})";
@@ -587,6 +543,7 @@ namespace QuestVisionStream
             RequestProcessorState();
         }
 
+        #if LEGACY_QVS_TRANSPORT
         private bool ShouldUseRemoteVideoFrames()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -858,6 +815,7 @@ namespace QuestVisionStream
             UpdateReturnedFrameLayout(width, height);
             ApplyDisplayModeState();
         }
+        #endif
 
         private void ApplyReturnedFrameUvRect()
         {
@@ -900,7 +858,9 @@ namespace QuestVisionStream
         {
             if (returnedFrameRawImage != null)
             {
-                UpdateReturnedFrameLayout(_lastVideoFrameMessage?.width ?? 1280, _lastVideoFrameMessage?.height ?? 720);
+                UpdateReturnedFrameLayout(
+                    _lastRemoteWidth > 0 ? _lastRemoteWidth : _lastVideoFrameMessage?.width ?? 1280,
+                    _lastRemoteHeight > 0 ? _lastRemoteHeight : _lastVideoFrameMessage?.height ?? 720);
                 EnsureStatsText();
                 return;
             }
@@ -1137,8 +1097,6 @@ namespace QuestVisionStream
                 return;
             }
 
-            UpdateCaptureDiagnostics();
-
             if (_lastVideoFrameReceivedAt > 0f)
             {
                 var delta = _lastVideoFrameReceivedAt - _previousVideoFrameReceivedAt;
@@ -1157,7 +1115,7 @@ namespace QuestVisionStream
             var payload = _lastVideoFrameMessage;
             var processor = string.IsNullOrWhiteSpace(payload?.processor) ? "unknown" : payload.processor;
             var processorKind = string.IsNullOrWhiteSpace(payload?.processor_kind) ? "n/a" : payload.processor_kind;
-            var frameSize = _returnedFrameSource == "webrtc-track"
+            var frameSize = _lastRemoteWidth > 0 && _lastRemoteHeight > 0
                 ? $"{_lastRemoteWidth}x{_lastRemoteHeight}"
                 : payload == null ? "no frame yet" : $"{payload.width}x{payload.height}";
             var sourceSize = payload == null ? "n/a" : $"{payload.source_width}x{payload.source_height}";
@@ -1166,56 +1124,30 @@ namespace QuestVisionStream
             var processingMs = payload == null ? 0f : payload.processing_ms;
             var detections = payload == null ? 0 : payload.detections_count;
             var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
-            var captureSize = PCAVideoStreamer.CurrentSourceResolution.x > 0
-                ? $"{PCAVideoStreamer.CurrentSourceResolution.x}x{PCAVideoStreamer.CurrentSourceResolution.y}"
-                : "n/a";
-            var outboundSize = PCAVideoStreamer.CurrentStreamResolution.x > 0
-                ? $"{PCAVideoStreamer.CurrentStreamResolution.x}x{PCAVideoStreamer.CurrentStreamResolution.y}"
-                : "n/a";
-            var displaySize = _returnedFrameTexture == null
+            var sender = DecartStylePassthroughStreamer.ActiveInstance;
+            var captureSize = sender == null || sender.SourceResolution == Vector2Int.zero
+                ? "n/a"
+                : $"{sender.SourceResolution.x}x{sender.SourceResolution.y}";
+            var outboundSize = sender == null || sender.EffectiveStreamResolution == Vector2Int.zero
+                ? "n/a"
+                : $"{sender.EffectiveStreamResolution.x}x{sender.EffectiveStreamResolution.y}";
+            var displayTexture = ReturnedFrameDisplayTexture;
+            var displaySize = displayTexture == null
                 ? "none"
-                : $"{_returnedFrameTexture.width}x{_returnedFrameTexture.height}";
+                : $"{displayTexture.width}x{displayTexture.height}";
             var filterLabel = GetReturnedTextureFilterMode() == FilterMode.Point ? "point" : "bilinear";
             var benchmarkState = _benchmarkUnstable ? $"unstable ({_benchmarkFailureReason})" : "stable";
-            var remoteBufferKind = "n/a";
-            var remoteBufferClass = "n/a";
-            var remoteTextureType = "n/a";
-            var remoteTextureId = -1;
-            if (_returnedFrameSource == "webrtc-track")
-            {
-                var remoteInfoJson = QuestVisionStreamBridge.GetLatestRemoteVideoFrameInfo();
-                if (!string.IsNullOrWhiteSpace(remoteInfoJson))
-                {
-                    try
-                    {
-                        var remoteInfo = JsonUtility.FromJson<RemoteVideoFrameInfo>(remoteInfoJson);
-                        if (remoteInfo != null)
-                        {
-                            remoteBufferKind = string.IsNullOrWhiteSpace(remoteInfo.bufferKind) ? "unknown" : remoteInfo.bufferKind;
-                            remoteBufferClass = string.IsNullOrWhiteSpace(remoteInfo.bufferClass) ? "unknown" : remoteInfo.bufferClass;
-                            remoteTextureType = string.IsNullOrWhiteSpace(remoteInfo.textureType) ? "none" : remoteInfo.textureType;
-                            remoteTextureId = remoteInfo.textureId;
-                        }
-                    }
-                    catch
-                    {
-                    }
-                }
-            }
             _statsText.text =
                 $"Mode: {displayMode}\n" +
                 $"Processor: {processor} ({processorKind})\n" +
-                $"Capture: {captureSize} | Outbound: {outboundSize} | Android: {_androidCaptureSize}\n" +
+                $"Capture: {captureSize} | Outbound: {outboundSize}\n" +
                 $"Returned: {frameSize} | Displayed: {displaySize}\n" +
                 $"Server source: {sourceSize}\n" +
                 $"Return path: {_returnedFrameSource}\n" +
                 $"Format: {mime} | Payload: {payloadKb:F0} KB | Filter: {filterLabel}\n" +
-                $"Remote track: {_remoteVideoTrackState} | Remote bytes: {_lastRemoteByteCount}\n" +
-                $"Remote buffer: {remoteBufferKind} | Buffer class: {remoteBufferClass}\n" +
-                $"Texture: {remoteTextureType} #{remoteTextureId}\n" +
-                $"Track restarts: {_remoteTrackRestartCount} | Resolution changes: {_remoteResolutionChangeCount} | Bad frames: {_remoteBadFrameCount}\n" +
-                $"Rejected send frames: {_androidRejectedFrameCount} | Benchmark: {benchmarkState}\n" +
-                $"Target FPS: {PCAVideoStreamer.CurrentTargetFps} | Send every: {PCAVideoStreamer.CurrentSendEveryNFrame}\n" +
+                $"Remote track: {_remoteVideoTrackState} | Sender: Decart Unity WebRTC\n" +
+                $"Target FPS: {(sender == null ? 0 : sender.MaximumFramerate)} | Bitrate: {(sender == null ? 0 : sender.MinimumBitrateBps / 1_000_000)}-{(sender == null ? 0 : sender.MaximumBitrateBps / 1_000_000)} Mbps\n" +
+                $"Capture active: {(sender != null && sender.IsCaptureActive)} | Benchmark: {benchmarkState}\n" +
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
@@ -1224,45 +1156,10 @@ namespace QuestVisionStream
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }
 
-        private void UpdateCaptureDiagnostics()
-        {
-            var json = QuestVisionStreamBridge.GetCaptureDiagnosticsJson();
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                return;
-            }
-
-            CaptureDiagnostics info;
-            try
-            {
-                info = JsonUtility.FromJson<CaptureDiagnostics>(json);
-            }
-            catch
-            {
-                return;
-            }
-
-            if (info == null)
-            {
-                return;
-            }
-
-            _androidCaptureSize = info.lastAcceptedWidth > 0 && info.lastAcceptedHeight > 0
-                ? $"{info.lastAcceptedWidth}x{info.lastAcceptedHeight}"
-                : info.expectedWidth > 0 && info.expectedHeight > 0
-                    ? $"{info.expectedWidth}x{info.expectedHeight}"
-                    : "n/a";
-            _androidRejectedFrameCount = info.rejectedFrameCount;
-            if (info.rejectedFrameCount > 0)
-            {
-                MarkBenchmarkUnstable($"sender-rejected-frames {info.rejectedFrameCount}");
-            }
-        }
-
         private void LogCanonicalBenchmarkLine(string captureSize, string outboundSize, string returnedSize, string displayedSize, string sourceSize)
         {
             var line =
-                $"[QualityBenchmark] chain quest-capture={captureSize} unity-outbound={outboundSize} android={_androidCaptureSize} laptop-in={sourceSize} return={returnedSize} displayed={displayedSize} unstable={_benchmarkUnstable}";
+                $"[QualityBenchmark] sender=decart quest-capture={captureSize} unity-outbound={outboundSize} laptop-in={sourceSize} return={returnedSize} displayed={displayedSize} unstable={_benchmarkUnstable}";
             if (line == _lastBenchmarkLogLine)
             {
                 return;
@@ -1287,11 +1184,6 @@ namespace QuestVisionStream
 
         private void UpdateRemoteTrackWatchdog()
         {
-            if (returnedFrameTransportMode == ReturnedFrameTransportMode.DataChannelOnly || !preferRemoteWebRtcFrames)
-            {
-                return;
-            }
-
             if (_remoteVideoTrackState != "present" &&
                 _remoteVideoTrackState != "requested" &&
                 _remoteVideoTrackState != "sink-attached")
@@ -1367,13 +1259,8 @@ namespace QuestVisionStream
 
         private void SendSetProcessorControl(string processorName)
         {
-#if UNITY_ANDROID && !UNITY_EDITOR
-            var safeProcessorName = EscapeJsonString(processorName);
-            var payload = $"{{\"type\":\"control\",\"action\":\"set_processor\",\"processor\":\"{safeProcessorName}\"}}";
-            QuestVisionStreamBridge.SendDataChannelMessage(payload);
-            LastEventMessage = $"Requested processor {processorName}";
-            Debug.Log($"QuestVisionStreamEvents: requested processor {processorName}");
-#endif
+            LastEventMessage = $"Processor switch unavailable: restart server with {processorName}";
+            Debug.LogWarning("QuestVisionStreamEvents: Decart transport has no processor control channel.");
         }
 
         private static string EscapeJsonString(string value)
@@ -1390,10 +1277,7 @@ namespace QuestVisionStream
                 return false;
             }
 
-            return _returnedFrameSource == "data-channel" ||
-                   _returnedFrameSource == "data-channel-binary" ||
-                   _returnedFrameSource == "webrtc-track" ||
-                   _returnedFrameSource == "webrtc-track-external";
+            return _returnedFrameSource == "webrtc-track-external";
         }
 
         private static bool IsKeyPressed(KeyCode keyCode)

@@ -12,6 +12,10 @@ namespace QuestVisionStream
     {
         private const int CaptureOnlyLayer = 31;
 
+        // The active scene has one sender. Other components use this to report the
+        // actual Decart capture settings instead of stale Android-plugin diagnostics.
+        public static DecartStylePassthroughStreamer ActiveInstance { get; private set; }
+
         [Header("Quest passthrough")]
         [SerializeField] private WebCamTextureManager passthroughCameraManager;
         [SerializeField] private RawImage localPreviewRawImage;
@@ -40,6 +44,20 @@ namespace QuestVisionStream
         private Texture _lastObservedReturnedTexture;
         private Vector2Int _effectiveStreamResolution;
 
+        public Vector2Int SourceResolution => _webcamTexture == null
+            ? Vector2Int.zero
+            : new Vector2Int(_webcamTexture.width, _webcamTexture.height);
+        public Vector2Int EffectiveStreamResolution => _effectiveStreamResolution;
+        public ulong MinimumBitrateBps => videoMinBitrateBps;
+        public ulong MaximumBitrateBps => videoMaxBitrateBps;
+        public uint MaximumFramerate => videoMaxFramerate;
+        public bool IsCaptureActive => webRtcConnection != null && webRtcConnection.IsVideoTransmissionActive;
+
+        private void Awake()
+        {
+            ActiveInstance = this;
+        }
+
         private IEnumerator Start()
         {
             if (passthroughCameraManager == null)
@@ -63,6 +81,16 @@ namespace QuestVisionStream
                 yield break;
             }
 
+            if (!HasUsableSignalingUrl())
+            {
+                Debug.LogError(
+                    "DecartStylePassthroughStreamer: set a current wss:// signaling URL before building. " +
+                    "Start ngrok, then update this component's Signaling Server Url in the active scene.");
+                yield break;
+            }
+
+            // Meta owns this texture. Wait until it has produced a real camera frame
+            // before using its dimensions to size our WebRTC capture camera.
             yield return new WaitUntil(() =>
                 passthroughCameraManager.WebCamTexture != null &&
                 passthroughCameraManager.WebCamTexture.isPlaying &&
@@ -77,6 +105,8 @@ namespace QuestVisionStream
                 localPreviewRawImage.texture = _webcamTexture;
             }
 
+            // The private camera sees only a quad textured with the passthrough image.
+            // Unity WebRTC captures this camera, avoiding the retired C# -> JNI byte path.
             EnsureCaptureBridge();
             ApplyPassthroughTexture();
             ConfigureWebRtcConnection();
@@ -96,6 +126,9 @@ namespace QuestVisionStream
                 return;
             }
 
+            // SimpleWebRTC assigns its decoded remote-track texture here. The texture may
+            // then update in place every frame; this check only registers a new track or
+            // texture allocation with the shared return-view coordinator.
             var receivedTexture = _returnedFrameTarget.texture;
             if (receivedTexture == null || receivedTexture == _lastObservedReturnedTexture)
             {
@@ -105,6 +138,14 @@ namespace QuestVisionStream
             _lastObservedReturnedTexture = receivedTexture;
             questVisionStreamEvents.SetExternalRemoteTrackState("frames-active", "Decart-style remote video active");
             questVisionStreamEvents.NotifyExternalReturnedFrame(receivedTexture);
+        }
+
+        private void OnDestroy()
+        {
+            if (ActiveInstance == this)
+            {
+                ActiveInstance = null;
+            }
         }
 
         private void EnsureCaptureBridge()
@@ -133,6 +174,8 @@ namespace QuestVisionStream
                 }
             }
 
+            // Layer 31 is visible only to the streaming camera. It prevents the capture
+            // quad from appearing in the user's normal XR view or recursively capturing itself.
             SetLayerRecursively(streamingCamera.gameObject, CaptureOnlyLayer);
 
             if (_captureMaterial == null)
@@ -155,6 +198,8 @@ namespace QuestVisionStream
 
             streamingCamera.clearFlags = CameraClearFlags.SolidColor;
             streamingCamera.backgroundColor = captureBackgroundColor;
+            // Orthographic capture makes this a faithful 2D copy of the source texture;
+            // it is transport input, not an attempt to reproject the view in 3D.
             streamingCamera.orthographic = true;
             streamingCamera.orthographicSize = 0.5f;
             streamingCamera.aspect = targetAspect;
@@ -177,6 +222,8 @@ namespace QuestVisionStream
 
         private void ConfigureWebRtcConnection()
         {
+            // These are the only outbound video controls for this sender. The server must
+            // use a compatible codec; the active prefab prefers VP8 with the Python server.
             VideoStreamTrack.NeedReceivedVideoFlipVertically = flipReceivedVideoVertically;
             webRtcConnection.SetCustomWebSocketUrl(signalingServerUrl);
             webRtcConnection.SetStreamingCamera(streamingCamera);
@@ -201,6 +248,13 @@ namespace QuestVisionStream
                 requestedHeight);
         }
 
+        private bool HasUsableSignalingUrl()
+        {
+            return !string.IsNullOrWhiteSpace(signalingServerUrl) &&
+                   signalingServerUrl.StartsWith("wss://", System.StringComparison.OrdinalIgnoreCase) &&
+                   !signalingServerUrl.Contains("REPLACE-WITH", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         private void BindReturnedFrameDisplay()
         {
             if (questVisionStreamEvents == null)
@@ -215,6 +269,8 @@ namespace QuestVisionStream
                 return;
             }
 
+            // SimpleWebRTC writes decoded remote video straight into this RawImage. This
+            // skips the retired Android plugin's I420 -> RGBA -> C# byte-array handoff.
             webRtcConnection.SetVideoReceiver(_returnedFrameTarget);
         }
 

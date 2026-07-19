@@ -10,17 +10,18 @@ It uses:
 - the local `QuestVisionStreamServer`
 - ngrok for the public `wss://...` signaling URL
 
-The old Android-plugin send path still exists in the repo for comparison and legacy code, but the current returned-video path is the Decart-style WebRTC return track.
+The Android-plugin sender was removed on 2026-07-19. The supported send and
+return path is now Decart-style Unity WebRTC only.
 
 ## Current working profile
 
 Current Decart transport profile:
 
-- requested stream resolution: `1920 x 1080`
+- requested stream resolution: `1280 x 960`
 - preserve passthrough aspect ratio: enabled
-- min bitrate: `3 Mbps`
-- max bitrate: `10 Mbps`
-- max framerate: `30 FPS`
+- min bitrate: `2 Mbps`
+- max bitrate: `6 Mbps`
+- max framerate: `24 FPS`
 
 Current headset display modes:
 
@@ -80,7 +81,8 @@ Open scene:
 
 ### 4. Verify the signaling URL
 
-In the active `PCAVideoStreamer` prefab instance / Decart-style streamer path, make sure the current live `wss://...` ngrok URL is assigned.
+Select `DecartPassthroughStreamer` in the active scene and make sure the current
+live `wss://...` ngrok URL is assigned in `DecartStylePassthroughStreamer`.
 
 Important:
 

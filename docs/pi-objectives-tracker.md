@@ -1,5 +1,8 @@
 # PI Objectives Tracker
 
+> Current transport note (2026-07-19): the legacy `PCAVideoStreamer` path was
+> removed. The active mono transport is `DecartStylePassthroughStreamer`.
+
 Fresh project tracker for the current Quest passthrough objective set.
 
 Engineering attempt history, dead ends, and build-hygiene notes now live in:

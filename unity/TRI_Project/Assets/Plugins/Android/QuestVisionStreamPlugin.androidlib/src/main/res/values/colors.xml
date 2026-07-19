@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="app_icon_bg">#101820</color>
-    <color name="app_icon_fg">#54E0C7</color>
-    <color name="staticSplashScreenBackgroundColor">#FF231F20</color>
-    <color name="windowSplashScreenAnimatedIconColor">@android:color/transparent</color>
-    <color name="windowSplashScreenIconBackgroundColor">@android:color/transparent</color>
-</resources>

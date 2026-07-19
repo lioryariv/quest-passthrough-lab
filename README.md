@@ -31,7 +31,7 @@ If the person gets stuck, the usual failure points are:
 The current validated path is:
 
 1. Quest passthrough camera frames in `unity/TRI_Project`
-2. QuestVisionStream Android/WebRTC bridge on-device
+2. Decart-style Unity WebRTC bridge on-device
 3. laptop-side Python server in `laptop/QuestVisionStreamServer`
 4. secure `wss://` signaling via ngrok or another TLS tunnel
 5. detections and/or returned frames sent back to Unity on the headset
@@ -55,15 +55,15 @@ Current working server configuration:
 - The laptop server now supports runtime processor switching over the existing data channel
 - `QuestVisionStreamEvents` can optionally emulate the Decart-style A/B runtime cycling flow once returned video is live
 
-Decart-style experimental path:
+Active Decart-style path:
 
 - `TRI_Project` now references Decart's `SimpleWebRTC` and `NativeWebSocket` packages directly from `/Users/tyleryu/Repos/Decart-XR`
-- Use the new `DecartStylePassthroughStreamer` component if you want to test Unity WebRTC streaming instead of the Android QuestVisionStream plugin path
+- `DecartStylePassthroughStreamer` is the active and only supported sender; the Android QuestVisionStream plugin path was retired on 2026-07-19
 - For this path, start the laptop server with `--webrtc-video-codec vp8` to better match Decart's codec preference
 
 If you only see passthrough video in Unity, verify:
 
-- the `PCAVideoStreamer` signaling URL is the current `wss://...` ngrok host
+- the `DecartPassthroughStreamer` signaling URL is the current `wss://...` ngrok host
 - the headset scene is using `DisplayMode.ReturnedFrames`
 - the server is running from the `questvisionstream` conda env, not the system `python3`
 
@@ -95,6 +95,8 @@ If you only see passthrough video in Unity, verify:
 
 ## Start here
 
+- Code learning guide:
+  - `docs/project-code-learning-guide.md`
 - Current operator runbook:
   - `docs/tri-questvisionstream-runbook.md`
 - Current PI tracker:

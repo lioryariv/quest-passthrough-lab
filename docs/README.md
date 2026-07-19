@@ -12,6 +12,9 @@ source of truth.
 Current working runbook:
 - `docs/tri-questvisionstream-runbook.md`
 
+Code learning guide:
+- `docs/project-code-learning-guide.md`
+
 Current PI tracker:
 - `docs/pi-objectives-tracker.md`
 
