@@ -17,7 +17,9 @@ namespace QuestVisionStream
             MetadataOnly,
             StereoPerEyePassthrough,
             StereoPerEyeCurvedPassthrough,
-            CurvedFlatPanelReturnedFrames
+            CurvedFlatPanelReturnedFrames,
+            // Appended to preserve serialized values of the existing modes.
+            DepthWarpedReturnedFrames
         }
 
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
@@ -175,6 +177,10 @@ namespace QuestVisionStream
                 {
                     SetDisplayMode(DisplayMode.CurvedFlatPanelReturnedFrames);
                 }
+                else if (IsKeyPressed(KeyCode.Alpha0))
+                {
+                    SetDisplayMode(DisplayMode.DepthWarpedReturnedFrames);
+                }
             }
 
             HandleRuntimeProcessorCycling();
@@ -212,6 +218,7 @@ namespace QuestVisionStream
             SetDisplayMode(
                 displayMode == DisplayMode.CameraCorrectPlaneReturnedFrames ||
                 displayMode == DisplayMode.WorldAwareReturnedFrames ||
+                displayMode == DisplayMode.DepthWarpedReturnedFrames ||
                 displayMode == DisplayMode.StereoPerEyePassthrough ||
                 displayMode == DisplayMode.StereoPerEyeCurvedPassthrough
                     ? DisplayMode.PassthroughPreview
@@ -235,6 +242,9 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
                     break;
                 case DisplayMode.WorldAwareReturnedFrames:
+                    SetDisplayMode(DisplayMode.DepthWarpedReturnedFrames);
+                    break;
+                case DisplayMode.DepthWarpedReturnedFrames:
                     SetDisplayMode(DisplayMode.DepthMapView);
                     break;
                 case DisplayMode.DepthMapView:
@@ -319,20 +329,34 @@ namespace QuestVisionStream
                 return;
             }
 
+            var width = Mathf.Max(2, texture.width);
+            var height = Mathf.Max(2, texture.height);
+            var textureOrSizeChanged = _externalReturnedFrameTexture != texture ||
+                                       _lastRemoteWidth != width ||
+                                       _lastRemoteHeight != height;
             _externalReturnedFrameTexture = texture;
-            returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
-            ApplyReturnedFrameUvRect();
-            returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
-            _lastRemoteWidth = Mathf.Max(2, texture.width);
-            _lastRemoteHeight = Mathf.Max(2, texture.height);
+
+            // The decoded WebRTC texture normally updates in place. Reconfigure
+            // the Unity UI only when its reference or dimensions change, while
+            // still recording every decoded frame below.
+            if (textureOrSizeChanged)
+            {
+                returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
+                ApplyReturnedFrameUvRect();
+                returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+                _lastRemoteWidth = width;
+                _lastRemoteHeight = height;
+                UpdateReturnedFrameLayout(width, height);
+                ApplyDisplayModeState();
+            }
+
             _previousVideoFrameReceivedAt = _lastVideoFrameReceivedAt;
             _lastVideoFrameReceivedAt = Time.unscaledTime;
             _videoFramesSeen++;
+            UpdateReceiveFps();
             _returnedFrameSource = "webrtc-track-external";
             _remoteVideoTrackState = "frames-active";
             MarkReturnedVideoReady();
-            UpdateReturnedFrameLayout(_lastRemoteWidth, _lastRemoteHeight);
-            ApplyDisplayModeState();
         }
 
         private void HandleServerMessage(string json)
@@ -992,6 +1016,7 @@ namespace QuestVisionStream
                 DisplayMode.ReturnedFrames => "return view (flat)",
                 DisplayMode.CurvedFlatPanelReturnedFrames => "return view (flat curved wrap)",
                 DisplayMode.WorldAwareReturnedFrames => "return view (curved)",
+                DisplayMode.DepthWarpedReturnedFrames => "return view (depth-warped shell)",
                 DisplayMode.CameraCorrectPlaneReturnedFrames => "return view (camera-plane aligned)",
                 DisplayMode.DepthMapView => "depth map view",
                 DisplayMode.StereoPerEyePassthrough => "stereo passthrough (local debug)",
@@ -1001,7 +1026,7 @@ namespace QuestVisionStream
             };
 
             var controlHint = allowQuestComparisonToggle
-                ? "Left or right thumbstick click: cycle normal -> flat -> flat-curved -> plane -> curved -> depth"
+                ? "Left or right thumbstick click: cycle normal -> flat -> flat-curved -> plane -> curved -> depth-warp -> depth"
                 : "Toggle disabled";
 
             var processorHint = allowQuestProcessorCycling
@@ -1097,21 +1122,6 @@ namespace QuestVisionStream
                 return;
             }
 
-            if (_lastVideoFrameReceivedAt > 0f)
-            {
-                var delta = _lastVideoFrameReceivedAt - _previousVideoFrameReceivedAt;
-                if (delta > 0.0001f)
-                {
-                    var instantaneousFps = 1f / delta;
-                    _smoothedVideoFramesPerSecond = _smoothedVideoFramesPerSecond <= 0f
-                        ? instantaneousFps
-                        : Mathf.Lerp(_smoothedVideoFramesPerSecond, instantaneousFps, 0.2f);
-                    _videoFramesPerSecond = maxRemoteFrameApplyFps > 0
-                        ? Mathf.Min(_smoothedVideoFramesPerSecond, maxRemoteFrameApplyFps)
-                        : _smoothedVideoFramesPerSecond;
-                }
-            }
-
             var payload = _lastVideoFrameMessage;
             var processor = string.IsNullOrWhiteSpace(payload?.processor) ? "unknown" : payload.processor;
             var processorKind = string.IsNullOrWhiteSpace(payload?.processor_kind) ? "n/a" : payload.processor_kind;
@@ -1151,7 +1161,7 @@ namespace QuestVisionStream
                 $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
-                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 Depth  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurvedWrap | X StereoPlane | Y StereoCurved";
+                "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 DepthMap  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurvedWrap  0 DepthWarp | X StereoPlane | Y StereoCurved";
 
             LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }
@@ -1180,6 +1190,23 @@ namespace QuestVisionStream
             return pointSampleFlatBenchmark && displayMode == DisplayMode.ReturnedFrames
                 ? FilterMode.Point
                 : FilterMode.Bilinear;
+        }
+
+        private void UpdateReceiveFps()
+        {
+            var delta = _lastVideoFrameReceivedAt - _previousVideoFrameReceivedAt;
+            if (delta <= 0.0001f)
+            {
+                return;
+            }
+
+            var instantaneousFps = 1f / delta;
+            _smoothedVideoFramesPerSecond = _smoothedVideoFramesPerSecond <= 0f
+                ? instantaneousFps
+                : Mathf.Lerp(_smoothedVideoFramesPerSecond, instantaneousFps, 0.2f);
+            _videoFramesPerSecond = maxRemoteFrameApplyFps > 0
+                ? Mathf.Min(_smoothedVideoFramesPerSecond, maxRemoteFrameApplyFps)
+                : _smoothedVideoFramesPerSecond;
         }
 
         private void UpdateRemoteTrackWatchdog()

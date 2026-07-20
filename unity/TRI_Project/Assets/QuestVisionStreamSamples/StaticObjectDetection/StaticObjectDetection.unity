@@ -1457,11 +1457,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1748868316715821956, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: requestedResolution.x
-      value: 800
+      value: 1280
       objectReference: {fileID: 0}
     - target: {fileID: 1748868316715821956, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: requestedResolution.y
-      value: 600
+      value: 960
       objectReference: {fileID: 0}
     - target: {fileID: 7047676844597515174, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: m_LocalPosition.x
@@ -2018,7 +2018,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   cameraPermissions: {fileID: 2055409022}
   primaryCameraManager: {fileID: 0}
-  requestedResolution: {x: 0, y: 0}
+  requestedResolution: {x: 1280, y: 960}
   startOnEnable: 0
 --- !u!114 &2055409024
 MonoBehaviour:
@@ -2158,7 +2158,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://REPLACE-WITH-CURRENT-NGROK-URL.ngrok-free.app
+      value: wss://f6f6-50-147-174-194.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager

@@ -8,13 +8,23 @@ namespace QuestVisionStream
 {
     public class WorldAwareReturnedFrameRenderer : MonoBehaviour
     {
+        // This component changes only how the returned video texture is drawn.
+        // It does not change WebRTC transport or Meta's native passthrough view.
+        // Every mode below is currently mono: one camera image is rendered to
+        // both display eyes, unlike the future stereo per-eye experiment.
         private enum ProjectionStyle
         {
+            // Legacy selection that chooses a shell/raycast strategy.
             Adaptive,
+            // A user-facing UI-like curved panel that follows the head.
             HeadLockedCurvedPanel,
+            // A plane placed using the physical passthrough camera calibration.
             CameraCorrectPlane,
+            // The same calibrated image bent onto a fixed cylinder.
             CameraCylinder,
+            // A spherical-ish shell that can blend toward scene-raycast depth.
             FullViewShell,
+            // Places mesh vertices only where a scene raycast reports a hit.
             EnvironmentOnly
         }
 
@@ -26,6 +36,7 @@ namespace QuestVisionStream
         [Header("Surface")]
         [SerializeField] private bool autoCreateSurface = true;
         [SerializeField] private ProjectionStyle projectionStyle = ProjectionStyle.FullViewShell;
+        [Tooltip("Mesh detail. A 20x14 grid creates 315 vertices/raycast candidates; raising it improves local warp detail but costs more CPU.")]
         [SerializeField] private int gridColumns = 20;
         [SerializeField] private int gridRows = 14;
         [SerializeField] private float fallbackDepthMeters = 2.0f;
@@ -49,6 +60,7 @@ namespace QuestVisionStream
         [SerializeField] private float fullViewFovScale = 1.55f;
         [SerializeField] private bool useEnvironmentRaycast = true;
         [SerializeField] private bool invertYAxisForCameraRay = true;
+        [Tooltip("Rebuild cadence for camera/depth mesh geometry. Larger values reduce raycast CPU cost but make depth warp update less often.")]
         [SerializeField] private int rebuildEveryNFrames = 3;
         [Range(0.05f, 1f)][SerializeField] private float opacity = 0.95f;
         [SerializeField] private float shellDepthOffsetMeters = 0.15f;
@@ -112,6 +124,9 @@ namespace QuestVisionStream
 
         private void Awake()
         {
+            // Find scene dependencies once: camera calibration comes from the
+            // WebCamTextureManager and optional scene intersections come from
+            // Meta's environment-raycast sample.
             if (questVisionStreamEvents == null)
             {
                 questVisionStreamEvents = FindFirstObjectByType<QuestVisionStreamEvents>();
@@ -133,6 +148,8 @@ namespace QuestVisionStream
 
         private void Update()
         {
+            // Per Unity frame: decide visibility, assign the newest returned
+            // texture, and occasionally rebuild the display mesh geometry.
             if (questVisionStreamEvents == null || webCamTextureManager == null)
             {
                 return;
@@ -142,6 +159,7 @@ namespace QuestVisionStream
             var shouldRender =
                                (displayMode == QuestVisionStreamEvents.DisplayMode.CurvedFlatPanelReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.WorldAwareReturnedFrames ||
+                                displayMode == QuestVisionStreamEvents.DisplayMode.DepthWarpedReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.CameraCorrectPlaneReturnedFrames ||
                                 displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView) &&
                                (displayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView ||
@@ -193,6 +211,8 @@ namespace QuestVisionStream
             _frameCounter++;
             if (_frameCounter % Mathf.Max(1, rebuildEveryNFrames) == 0)
             {
+                // Depth-warp modes can raycast once per mesh vertex here. Keep
+                // this throttled; it is geometry work, not video decoding.
                 RebuildSurfaceMesh();
             }
 
@@ -201,6 +221,8 @@ namespace QuestVisionStream
 
         private void EnsureSurface()
         {
+            // Create one reusable runtime mesh. Projection methods later move
+            // its vertices instead of allocating a mesh for each video frame.
             if (!autoCreateSurface || _surfaceObject != null)
             {
                 return;
@@ -286,11 +308,18 @@ namespace QuestVisionStream
 
         private void BuildMeshTopology()
         {
+            // "Columns x rows" counts rectangular cells, not points. A 20 x 14
+            // grid therefore needs 21 x 15 vertices so adjacent cells can share
+            // their corner points instead of duplicating geometry.
             var columns = Mathf.Max(2, gridColumns);
             var rows = Mathf.Max(2, gridRows);
             var vertexColumns = columns + 1;
             var vertexRows = rows + 1;
 
+            // These arrays have separate jobs:
+            // - vertices: 3D positions, filled later by the active projection.
+            // - uvs: which returned-video pixel belongs at each vertex.
+            // - triangles: groups of three vertex indices for GPU rasterization.
             _vertices = new Vector3[vertexColumns * vertexRows];
             _uvs = new Vector2[vertexColumns * vertexRows];
             _triangles = new int[columns * rows * 6];
@@ -302,16 +331,35 @@ namespace QuestVisionStream
             {
                 for (var column = 0; column < vertexColumns; column++)
                 {
+                    // Flatten a 2D grid coordinate into one array index:
+                    // row 0: 0, 1, 2, ...
+                    // row 1: vertexColumns, vertexColumns + 1, ...
                     var vertexIndex = row * vertexColumns + column;
                     var u = column / (float)columns;
                     var v = row / (float)rows;
+                    // UV coordinates select pixels from the returned video.
+                    // Geometry changes vertex *position*; UVs keep the image
+                    // correspondence from its upper-left source convention.
                     _uvs[vertexIndex] = new Vector2(u, 1f - v);
 
                     if (row == rows || column == columns)
                     {
+                        // The final row/column supplies outer-edge vertices,
+                        // but cannot be the lower-left corner of another cell.
                         continue;
                     }
 
+                    // One rectangular cell is drawn as two triangles:
+                    //
+                    //   topLeft ----- topRight
+                    //      | \          |
+                    //      |   \        |
+                    //      |     \      |
+                    //   bottomLeft -- bottomRight
+                    //
+                    // The order below is the triangle winding order. It tells
+                    // Unity which side is the mesh front face; the material also
+                    // disables culling so the surface remains visible either way.
                     var bottomLeft = vertexIndex;
                     var bottomRight = vertexIndex + 1;
                     var topLeft = vertexIndex + vertexColumns;
@@ -339,6 +387,8 @@ namespace QuestVisionStream
 
         private Texture2D GetDepthDebugTexture()
         {
+            // This is our diagnostic visualization of raycast distances, not a
+            // per-pixel depth image provided by Meta's passthrough camera.
             var width = Mathf.Max(2, gridColumns + 1);
             var height = Mathf.Max(2, gridRows + 1);
             if (_depthDebugTexture != null &&
@@ -361,6 +411,8 @@ namespace QuestVisionStream
 
         private void RebuildSurfaceMesh()
         {
+            // All modes share UVs and triangle topology; only their 3D vertex
+            // positions differ. This dispatcher selects that position math.
             if (_surfaceMesh == null || _vertices == null)
             {
                 return;
@@ -368,6 +420,8 @@ namespace QuestVisionStream
 
             var eye = webCamTextureManager.Eye;
             var activeProjectionStyle = GetActiveProjectionStyle();
+            // Intrinsics describe the physical camera: resolution, focal length
+            // and principal point. They let us turn image pixels into rays.
             var intrinsics = PassthroughCameraUtils.GetCameraIntrinsics(eye);
             var width = Mathf.Max(1, intrinsics.Resolution.x - 1);
             var height = Mathf.Max(1, intrinsics.Resolution.y - 1);
@@ -460,6 +514,9 @@ namespace QuestVisionStream
 
             var cameraCurvedMode = IsCameraCurvedMode();
             var depthWarpEnabled = !cameraCurvedMode && enableDepthWarpOnFullViewShell;
+            // FOV scale spreads the same returned texture across wider/narrower
+            // view rays. It improves coverage tuning but cannot reveal pixels
+            // that were cropped before the frame reached this renderer.
             var fovScale = cameraCurvedMode ? 1f : fullViewFovScale;
 
             var shellPose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
@@ -488,8 +545,13 @@ namespace QuestVisionStream
                         Mathf.RoundToInt(u * width),
                         Mathf.RoundToInt(rayV * height));
 
+                    // Step 1: image pixel -> direction in the camera's own
+                    // coordinate system. Step 2: rotate it into world space
+                    // using the camera extrinsics (its pose in the room).
                     var cameraDirection = ImagePointToCameraDirection(intrinsics, pixel, fovScale);
                     var worldDirection = shellPose.rotation * cameraDirection;
+                    // Without depth, every pixel is placed at one common
+                    // radius: this is a conventional camera-image shell.
                     var shellPoint = shellPose.position + worldDirection * radius;
 
                     if (depthWarpEnabled &&
@@ -500,6 +562,10 @@ namespace QuestVisionStream
                         var hitDistance = Vector3.Distance(shellPose.position, warpedPoint);
                         var clampedDistance = Mathf.Min(hitDistance, Mathf.Max(radius, maxFullViewDepthMeters));
                         var clampedWarpPoint = shellPose.position + worldDirection.normalized * clampedDistance;
+                        // This is a blended, coarse geometry correction, not a
+                        // native depth image. The single returned RGB texture
+                        // is still shared by both eyes, so near-field parallax
+                        // and occlusion cannot be fully correct.
                         _vertices[vertexIndex] = Vector3.Lerp(shellPoint, clampedWarpPoint, fullViewDepthWarpBlend);
                         _lastVertexHitFlags[vertexIndex] = true;
                         _lastVertexDepths[vertexIndex] = hitDistance;
@@ -534,11 +600,17 @@ namespace QuestVisionStream
             float horizontalFovScale = 1f,
             float verticalFovScale = 1f)
         {
+            // fx/fy: focal length measured in pixels. Larger focal length means
+            // a narrower camera FOV. cx/cy: principal point, the pixel where
+            // the camera optical axis passes through the image.
             var fx = Mathf.Max(0.0001f, intrinsics.FocalLength.x);
             var fy = Mathf.Max(0.0001f, intrinsics.FocalLength.y);
             var cx = intrinsics.PrincipalPoint.x;
             var cy = intrinsics.PrincipalPoint.y;
 
+            // Pinhole-camera model:
+            // (pixel - principalPoint) / focalLength gives a point on the
+            // normalized camera plane. Normalizing that point gives a ray.
             var x = ((pixel.x - cx) / fx) * Mathf.Max(0.5f, horizontalFovScale);
             var y = ((pixel.y - cy) / fy) * Mathf.Max(0.5f, verticalFovScale);
             return new Vector3(x, y, 1f).normalized;
@@ -551,6 +623,8 @@ namespace QuestVisionStream
             var cx = intrinsics.PrincipalPoint.x;
             var cy = intrinsics.PrincipalPoint.y;
 
+            // This is the same pinhole model, but scaled to intersect the
+            // camera-forward plane at exactly planeDistanceMeters.
             var x = (pixel.x - cx) / fx;
             var y = (pixel.y - cy) / fy;
             return new Vector3(x * planeDistanceMeters, y * planeDistanceMeters, planeDistanceMeters);
@@ -608,10 +682,15 @@ namespace QuestVisionStream
             float horizontalOverfill,
             float verticalOverfill)
         {
+            // Input: a point on an imaginary flat image plane at z=tangentDistance.
+            // Output: the corresponding point on a cylinder touching that plane
+            // at its center. The texture UV stays the same; only 3D position bends.
             var safeRadius = Mathf.Max(0.2f, radius);
             var tangentDistance = Mathf.Max(0.1f, tangentDistanceMeters);
             var stretchedX = cameraPlanePoint.x * Mathf.Max(0.5f, horizontalOverfill);
             var stretchedY = cameraPlanePoint.y * Mathf.Max(0.5f, verticalOverfill);
+            // Arc length = radius * angle, therefore angle = x / radius.
+            // Sin/cos bend the flat camera plane into a cylindrical display.
             var horizontalAngle = stretchedX / safeRadius;
             var x = Mathf.Sin(horizontalAngle) * safeRadius;
             var z = tangentDistance + (Mathf.Cos(horizontalAngle) - 1f) * safeRadius;
@@ -646,6 +725,10 @@ namespace QuestVisionStream
 
         private void UpdatePassthroughVisibility(bool replacementActive)
         {
+            // Normal view needs the native OVR passthrough layer visible. Return
+            // modes may hide it so the Unity mesh is the only visible image.
+            // The headset camera must still remain active because it is our
+            // outbound source stream; this only toggles compositor visibility.
             if (_passthroughLayer == null)
             {
                 _passthroughLayer = FindFirstObjectByType<OVRPassthroughLayer>();
@@ -656,6 +739,8 @@ namespace QuestVisionStream
                 return;
             }
 
+            // Hiding changes what the user sees behind our Unity surface. It
+            // does not grant access to, or replace, Meta's native compositor.
             _passthroughLayer.hidden = hideNativePassthroughInReplacementMode && replacementActive;
         }
 
@@ -756,6 +841,12 @@ namespace QuestVisionStream
             }
 
             if (questVisionStreamEvents != null &&
+                questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthWarpedReturnedFrames)
+            {
+                return ProjectionStyle.FullViewShell;
+            }
+
+            if (questVisionStreamEvents != null &&
                 questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthMapView)
             {
                 return ProjectionStyle.FullViewShell;
@@ -772,6 +863,8 @@ namespace QuestVisionStream
 
         private void RebuildHeadLockedCurvedPanel(int columns, int rows, int vertexColumns)
         {
+            // UI-like presentation: this follows the head and is deliberately
+            // not aligned to the physical passthrough camera or room geometry.
             var headAnchor = FindHeadAnchor();
             if (headAnchor == null)
             {
@@ -846,6 +939,9 @@ namespace QuestVisionStream
             int rows,
             int vertexColumns)
         {
+            // Each image sample becomes a calibrated ray from the physical
+            // passthrough camera, then intersects one fixed plane: correct FOV
+            // and pose, but still no per-pixel scene depth.
             ResetSurfaceTransformToWorldSpace();
 
             var planePose = PassthroughCameraUtils.GetCameraPoseInWorld(eye);
@@ -909,6 +1005,11 @@ namespace QuestVisionStream
             LastProjectionMode = "camera-cylinder-viewer-wrap";
             LastPoseMode = "passthrough-camera";
 
+            // This mode uses the passthrough camera's intrinsics and extrinsics
+            // to map image rays onto a fixed cylinder. Environment raycasts are
+            // recorded below for diagnostics only; they do not deform these
+            // vertices. Use FullViewShell for the experimental depth-warp path.
+
             for (var row = 0; row <= rows; row++)
             {
                 for (var column = 0; column <= columns; column++)
@@ -971,6 +1072,7 @@ namespace QuestVisionStream
 
         private void UpdateProjectionModeFromHits()
         {
+            // Human-readable status only; this does not change the mesh.
             var activeProjectionStyle = GetActiveProjectionStyle();
 
             if (activeProjectionStyle == ProjectionStyle.CameraCorrectPlane)
@@ -1017,6 +1119,8 @@ namespace QuestVisionStream
                 return false;
             }
 
+            // The Meta sample returns scene-mesh intersections, not a synced
+            // per-pixel passthrough depth map. A miss is expected.
             var placed = environmentRaycast.PlaceGameObjectByScreenPos(ray);
             if (!placed.HasValue)
             {
@@ -1030,6 +1134,8 @@ namespace QuestVisionStream
 
         private float SampleDepthAt(float u, float v)
         {
+            // Bilinear interpolation blends four coarse raycast samples so the
+            // mesh depth changes smoothly between measured locations.
             if (_sampleDepths == null || _sampleDepths.Length == 0)
             {
                 return fallbackDepthMeters + shellDepthOffsetMeters;
@@ -1105,6 +1211,9 @@ namespace QuestVisionStream
                         ? "Depth map mode\n"
                     : activeProjectionStyle == ProjectionStyle.CameraCylinder
                         ? "Camera-curved mode\n"
+                        : questVisionStreamEvents != null &&
+                          questVisionStreamEvents.CurrentDisplayMode == QuestVisionStreamEvents.DisplayMode.DepthWarpedReturnedFrames
+                            ? "Depth-warped return mode\n"
                         : "World-aware mode\n") +
                 $"Projection: {LastProjectionMode}\n" +
                 $"Pose source: {LastPoseMode}\n" +

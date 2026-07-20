@@ -35,6 +35,8 @@ class ProcessedReturnVideoTrack(VideoStreamTrack):
             except asyncio.QueueEmpty:
                 pass
 
+        # WebRTC encoders expect YUV. This is the second unavoidable CPU-side
+        # color conversion in the current laptop identity path: BGR -> YUV.
         out = frame.reformat(format="yuv420p")
         out.pts = pts
         out.time_base = time_base if time_base is not None else Fraction(1, 90000)
@@ -44,6 +46,8 @@ class ProcessedReturnVideoTrack(VideoStreamTrack):
         return out
 
     def push_bgr_frame(self, image_bgr) -> None:
+        # The processor contract returns OpenCV BGR pixels. aiortc owns the
+        # resulting VideoFrame after this conversion.
         frame = VideoFrame.from_ndarray(image_bgr, format="bgr24")
         self._last_frame = frame
         self._push_count += 1

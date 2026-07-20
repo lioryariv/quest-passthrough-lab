@@ -41,11 +41,11 @@ namespace PassthroughCameraSamples.MultiObjectDetection
                 {
                     return hitInfo.point;
                 }
-                else
-                {
-                    Debug.Log("RaycastManager failed");
-                    return null;
-                }
+
+                // A miss is normal for uncovered or unscanned space. Callers
+                // can cast hundreds of rays per second, so logging every miss
+                // would create avoidable Quest CPU load and console spam.
+                return null;
             }
             else
             {

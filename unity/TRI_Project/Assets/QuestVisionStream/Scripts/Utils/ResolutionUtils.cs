@@ -18,7 +18,14 @@ namespace QuestVisionStream.Utils
             {
                 height = Mathf.RoundToInt(width / aspect);
             }
-            return new Vector2Int(Mathf.Max(1, width), Mathf.Max(1, height));
+            // Video encoders commonly require even-sized YUV planes. Keeping this
+            // invariant here prevents a one-pixel rounding error from breaking capture.
+            return new Vector2Int(ToEvenAtLeastTwo(width), ToEvenAtLeastTwo(height));
+        }
+
+        private static int ToEvenAtLeastTwo(int value)
+        {
+            return Mathf.Max(2, value & ~1);
         }
     }
 }

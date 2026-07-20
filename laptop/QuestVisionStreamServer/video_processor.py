@@ -69,6 +69,10 @@ class VideoProcessor:
 
     def process_frame(self, frame) -> Optional[Any]:
         try:
+            # aiortc/FFmpeg hands us a decoded video frame. BGR24 is the
+            # OpenCV-friendly CPU representation used by every processor.
+            # This conversion is a real cost; a future zero-copy GPU path
+            # would replace it, but it is not silently happening today.
             img = frame.to_ndarray(format="bgr24")
             if img is None or img.size == 0:
                 return None
@@ -103,6 +107,8 @@ class VideoProcessor:
         if self.return_max_width <= 0 or width <= self.return_max_width:
             return img
 
+        # One explicit return cap keeps encoder dimensions stable. Do not let
+        # individual processors choose their own output size during a run.
         scale = self.return_max_width / float(width)
         new_width = self.return_max_width
         new_height = max(1, int(round(height * scale)))
@@ -290,6 +296,9 @@ class VideoProcessor:
 
         try:
             while True:
+                # Waiting here is backpressure: this loop only advances when
+                # aiortc gives us the next decoded Quest frame. A slow CPU
+                # processor can therefore reduce FPS and create latency.
                 frame = await track.recv()
                 self.frame_count += 1
                 self.fps_frame_count += 1
@@ -309,6 +318,9 @@ class VideoProcessor:
 
                 source_height, source_width = processed_img.shape[:2]
                 processing_started_ms = asyncio.get_running_loop().time() * 1000.0
+                # Processors receive BGR pixels and return a standard result:
+                # an optional image for the return video track plus metadata
+                # and optional detections for the data channel.
                 result = self.processor.process(processed_img, frame=frame, frame_index=self.frame_count)
                 if result is None:
                     continue
@@ -331,6 +343,8 @@ class VideoProcessor:
                 self._send_detections(result, self.frame_count, processed_width, processed_height)
                 self._send_video_frame(result, self.frame_count)
                 if self.send_webrtc_frames and return_image is not None and self.return_video_track is not None:
+                    # The media track keeps only its newest frame, preventing
+                    # processed output from queueing behind an old frame.
                     self.return_video_track.push_bgr_frame(return_image)
                     self._log_return_push_stats()
 

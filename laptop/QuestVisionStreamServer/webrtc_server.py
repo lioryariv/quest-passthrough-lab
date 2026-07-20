@@ -20,7 +20,7 @@ class WebRTCServer:
         host: str = "0.0.0.0",
         port: int = 3000,
         video_processor: VideoProcessor = None,
-        preferred_video_codec: str = "h264",
+        preferred_video_codec: str = "vp8",
     ):
         self.host = host
         self.port = port
@@ -29,7 +29,7 @@ class WebRTCServer:
         from typing import Optional
         self.detections_channel: Optional[RTCDataChannel] = None
         self.available_processors = list_available_processors()
-        self.preferred_video_codec = (preferred_video_codec or "h264").lower()
+        self.preferred_video_codec = (preferred_video_codec or "vp8").lower()
     
     def set_video_processor(self, video_processor: VideoProcessor):
         self.video_processor = video_processor

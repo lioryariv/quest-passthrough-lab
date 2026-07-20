@@ -9,7 +9,100 @@ Use this file to avoid repeating loops. If we try something significant, it shou
 - what happened
 - whether to keep, revisit later, or avoid
 
+## Current Runtime Status: 2026-07-19
+
+The supported sender is now `DecartStylePassthroughStreamer`. The old
+`PCAVideoStreamer` Android-plugin path was removed.
+
+Current send path:
+
+```text
+Quest WebCamTexture -> private quad + Unity camera -> Unity WebRTC video track
+-> laptop processor -> WebRTC return track -> Unity returned-frame renderer
+```
+
+### TODO: GPU-blit sender benchmark
+
+**Status:** planned benchmark, not active runtime code.
+
+Unity WebRTC supports `VideoStreamTrack(Texture)`, but it uses the texture's
+native dimensions. Evaluate this alternative only as a controlled benchmark:
+
+1. Blit the passthrough `WebCamTexture` into a fixed-size GPU `RenderTexture`.
+2. Create the outbound `VideoStreamTrack` from that `RenderTexture`.
+3. Compare it with the current camera-bridge path at the same resolution,
+   bitrate, and FPS.
+4. Measure end-to-end latency, receive FPS, source/return dimensions, and image
+   sharpness in Flat return view.
+
+**Decision rule:** replace the camera bridge only if the benchmark preserves
+aspect ratio and fixed resolution while showing a repeatable latency or quality
+improvement. Do not switch on implementation simplicity alone.
+
+### TODO: Fixed-resolution and aspect-ratio benchmark
+
+**Status:** planned. Keep the current `640x360 @ 15 FPS` path as the responsive
+baseline until this comparison is measured.
+
+The passthrough `WebCamTexture` now requests the camera-supported source size.
+The outbound stream still needs one explicit, fixed encode size. Verify that the
+selected encode size matches the source aspect ratio before treating quality or
+FOV differences as a codec problem.
+
+1. Record the actual `WebCamTexture` width and height after startup.
+2. Test a fixed output size with the same aspect ratio as that source.
+3. Keep the same fixed size through laptop processing and the return track.
+4. Compare flat return view against the `640x360 @ 15 FPS` baseline for frame
+   age, receive FPS, sharpness, and FOV coverage.
+
+**Guardrails:** no automatic resolution changes during a run; test one tier at
+a time; do not claim a quality improvement from an upscaled source image.
+
+### TODO: Latest-frame processing and conversion benchmarks
+
+**Status:** planned before adding heavy laptop processors.
+
+The current generic processor path is correct for OpenCV: decoded WebRTC frame
+to CPU BGR pixels, processor, then BGR back to WebRTC YUV for encoding. It is a
+valid baseline, but it is not a GPU-native diffusion pipeline.
+
+`identity` must remain on this same conversion path. It is the control used to
+measure transport and display quality without changing the processing contract.
+
+1. Change heavy processor execution to a bounded latest-frame-wins worker so
+   YOLO or diffusion drops stale input instead of increasing end-to-end latency.
+2. Keep the current BGR/OpenCV path for identity, edge detection, and CPU
+   models so every benchmark uses the same processing contract.
+3. Treat real-time diffusion as a separate GPU architecture: hardware decode,
+   GPU tensor processing, hardware encode, and GPU-backed display where
+   available.
+
+**Important:** BGR/YUV conversion is not normally the main reason for visible
+pixelation. Resolution, codec bitrate, and return-display sampling are more
+likely quality limits; the conversion chain is mainly a latency and CPU-cost
+concern.
+
+### TODO: Depth-warp return validation
+
+**Status:** separate experimental view added; not yet validated.
+
+`depth-warped return` moves a coarse mesh toward environment-raycast hits. It
+does not use a synchronized per-pixel depth map and still displays one returned
+RGB texture to both eyes.
+
+1. Test with scene permission and a scanned room; record `Depth hits` from the
+   status overlay.
+2. Compare camera-curved vs depth-warped return while moving near a desk edge or
+   other nearby object.
+3. Measure the impact of grid size and rebuild cadence before raising either
+   setting; more vertices mean more environment raycasts.
+4. Keep camera-curved as the stable calibrated display baseline unless depth
+   warp shows a repeatable visual benefit without stutter.
+
 ## Current stable baseline
+
+> Historical: this section describes the retired Android-plugin baseline from
+> July 9. Keep it only as an experiment record; do not use it as a runbook.
 
 As of July 9, 2026:
 

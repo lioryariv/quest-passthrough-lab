@@ -39,6 +39,20 @@ custom Android plugin. It lets Unity WebRTC capture a dedicated Unity camera.
 That is simpler, supported by the active scene, and is the only path we should
 optimize going forward.
 
+### Part 1 Review Notes
+
+- The current sender stays on the GPU through the capture camera and Unity WebRTC.
+  It does not use the retired CPU/JNI byte-array path.
+- The capture quad is not a user-visible display. It is two GPU triangles that
+  give Unity WebRTC's camera-capture API a controlled, aspect-preserving source.
+- Unity WebRTC also supports a direct `VideoStreamTrack(Texture)`, but that track
+  uses the source texture's native dimensions. Replacing the camera bridge would
+  require a separate GPU-blit benchmark to retain fixed output resolution safely.
+- Reconnect cleanup now retires old WebRTC senders and capture tracks. Previously,
+  the Decart package's `RemoveVideoTrack()` implementation was empty.
+- The sender now times out with a clear camera-permission error instead of waiting
+  forever for passthrough initialization.
+
 ## What Each Component Owns
 
 | Component | Responsibility | Do not use it for |
@@ -73,7 +87,23 @@ Do not tune returned-view geometry while evaluating transport quality. Use Flat
 return view for quality tests; it separates codec/transport loss from curved,
 camera-correct, or depth-projection distortion.
 
-## Part 2: Read the Laptop Half
+## Part 2: Unity Scene Wiring
+
+Expected time: 15 minutes.
+
+1. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
+2. Find `WebCamTextureManagerPrefab`; it owns the live Meta camera texture.
+3. Find `DecartPassthroughStreamer`; it owns the active sender, `WebRTCConnection`, and returned-frame coordinator.
+4. Treat `WorldAwareReturnedFrameRenderer` and `StereoPassthroughRoot` as separate experiments, not transport dependencies.
+
+Important current scene setting: `WebCamTextureManagerPrefab` explicitly requests
+`1280x960` (4:3). This is a tested camera-source contract; the Decart sender then
+applies its own explicit outbound cap. Do not use `0x0` for a benchmark: Meta's
+current guidance says it selects the highest supported configuration, which can
+change aspect ratio across Horizon OS versions. Treat `1280x1280` as a separate,
+explicit wider-vertical-FOV experiment.
+
+## Part 3: Read the Laptop Half
 
 Expected time: 15 minutes.
 
@@ -84,6 +114,46 @@ Expected time: 15 minutes.
 
 The processor contract is intentionally separate from transport. A new CV model
 should become a processor module, not another headset sender.
+
+## Part 4: Follow the Return Track
+
+Expected time: 15 minutes.
+
+1. Open `WebRTCManager.cs` in the local `SimpleWebRTC` package and find
+   `pc.OnTrack`.
+2. Follow `video.OnVideoReceived` to see Unity WebRTC assign its decoded
+   texture to the configured `RawImage`.
+3. Open `DecartStylePassthroughStreamer.cs` and find
+   `HandleRemoteVideoFrame()`.
+4. Open `QuestVisionStreamEvents.cs` and find
+   `NotifyExternalReturnedFrame()`.
+
+The return video texture normally updates in place. It is not a newly allocated
+`Texture2D` each frame. The active implementation forwards every decoded-frame
+notification for accurate receive FPS and frame-age diagnostics, but only
+updates Unity layout when texture dimensions actually change.
+
+## Part 5: Separate Display Geometry From Transport
+
+Expected time: 15 minutes.
+
+Open `WorldAwareReturnedFrameRenderer.cs`. It uses the same returned texture as
+Flat mode but maps it to a different Unity mesh:
+
+- Flat: the `RawImage` is the visual surface.
+- Camera-plane: camera intrinsics and extrinsics place the texture on a plane.
+- Camera-curved: the same calibrated image rays are bent onto a fixed cylinder.
+- Full-view shell: the experimental mode that can move mesh vertices toward
+  environment-raycast hits.
+
+The headset toggle now exposes the full-view shell as **depth-warped return**.
+It appears after camera-curved return and before depth-map debug. This keeps the
+fixed-cylinder and depth-warp experiments separate.
+
+Important: camera-curved is **not** per-pixel depth reprojection. Its raycasts
+currently provide diagnostics; they do not move the cylinder vertices. It can
+provide a wider, more comfortable presentation, but it cannot reproduce native
+passthrough or solve occlusion/parallax by itself.
 
 ## Checks Before Changing Code
 

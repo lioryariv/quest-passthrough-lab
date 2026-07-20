@@ -8,6 +8,8 @@ using Unity.WebRTC;
 
 namespace QuestVisionStream
 {
+    // Converts Meta's live camera texture into one configurable outbound WebRTC
+    // video track. It deliberately does not render the user's XR view.
     public class DecartStylePassthroughStreamer : MonoBehaviour
     {
         private const int CaptureOnlyLayer = 31;
@@ -31,11 +33,16 @@ namespace QuestVisionStream
         [SerializeField] private ulong videoMinBitrateBps = 2000000UL;
         [SerializeField] private ulong videoMaxBitrateBps = 6000000UL;
         [SerializeField] private uint videoMaxFramerate = 24U;
+        [Tooltip("Fail with a useful error instead of waiting forever when camera permission or passthrough initialization fails.")]
+        [SerializeField] private float passthroughStartupTimeoutSeconds = 15f;
 
         [Header("Capture bridge")]
         [SerializeField] private Camera streamingCamera;
         [SerializeField] private MeshRenderer captureRenderer;
+        [Tooltip("Physical depth of the capture quad. It must be beyond the near clip plane, but does not change image scale because capture is orthographic.")]
+        [Min(0.02f)]
         [SerializeField] private float capturePlaneDistance = 1.0f;
+        [Tooltip("Visible only if source and requested stream aspect ratios differ; black bars preserve pixels instead of cropping them.")]
         [SerializeField] private Color captureBackgroundColor = Color.black;
 
         private WebCamTexture _webcamTexture;
@@ -55,6 +62,13 @@ namespace QuestVisionStream
 
         private void Awake()
         {
+            if (ActiveInstance != null && ActiveInstance != this)
+            {
+                Debug.LogError("DecartStylePassthroughStreamer: more than one sender is active. Disable the duplicate to avoid two competing WebRTC streams.");
+                enabled = false;
+                return;
+            }
+
             ActiveInstance = this;
         }
 
@@ -90,13 +104,20 @@ namespace QuestVisionStream
             }
 
             // Meta owns this texture. Wait until it has produced a real camera frame
-            // before using its dimensions to size our WebRTC capture camera.
-            yield return new WaitUntil(() =>
-                passthroughCameraManager.WebCamTexture != null &&
-                passthroughCameraManager.WebCamTexture.isPlaying &&
-                passthroughCameraManager.WebCamTexture.didUpdateThisFrame &&
-                passthroughCameraManager.WebCamTexture.width > 32 &&
-                passthroughCameraManager.WebCamTexture.height > 32);
+            // before using its dimensions to size our WebRTC capture camera. A timeout
+            // turns a missing permission/device issue into a visible error instead of an
+            // app that appears to hang forever.
+            var startupDeadline = Time.realtimeSinceStartup + Mathf.Max(1f, passthroughStartupTimeoutSeconds);
+            while (!HasReadyPassthroughFrame())
+            {
+                if (Time.realtimeSinceStartup >= startupDeadline)
+                {
+                    Debug.LogError("DecartStylePassthroughStreamer: passthrough camera did not produce a frame before timeout. Check camera permission and WebCamTextureManager.");
+                    yield break;
+                }
+
+                yield return null;
+            }
 
             _webcamTexture = passthroughCameraManager.WebCamTexture;
             _effectiveStreamResolution = GetEffectiveStreamResolution();
@@ -111,6 +132,7 @@ namespace QuestVisionStream
             ApplyPassthroughTexture();
             ConfigureWebRtcConnection();
             BindReturnedFrameDisplay();
+            webRtcConnection.RemoteVideoFrameReceived += HandleRemoteVideoFrame;
 
             if (autoConnect)
             {
@@ -136,8 +158,7 @@ namespace QuestVisionStream
             }
 
             _lastObservedReturnedTexture = receivedTexture;
-            questVisionStreamEvents.SetExternalRemoteTrackState("frames-active", "Decart-style remote video active");
-            questVisionStreamEvents.NotifyExternalReturnedFrame(receivedTexture);
+            HandleRemoteVideoFrame(receivedTexture);
         }
 
         private void OnDestroy()
@@ -146,6 +167,28 @@ namespace QuestVisionStream
             {
                 ActiveInstance = null;
             }
+
+            if (_captureMaterial != null)
+            {
+                Destroy(_captureMaterial);
+            }
+
+            if (webRtcConnection != null)
+            {
+                webRtcConnection.RemoteVideoFrameReceived -= HandleRemoteVideoFrame;
+            }
+        }
+
+        private void HandleRemoteVideoFrame(Texture texture)
+        {
+            if (texture == null || questVisionStreamEvents == null)
+            {
+                return;
+            }
+
+            _lastObservedReturnedTexture = texture;
+            questVisionStreamEvents.SetExternalRemoteTrackState("frames-active", "Decart-style remote video active");
+            questVisionStreamEvents.NotifyExternalReturnedFrame(texture);
         }
 
         private void EnsureCaptureBridge()
@@ -161,6 +204,8 @@ namespace QuestVisionStream
 
             if (captureRenderer == null)
             {
+                // A Unity quad is the simplest rectangular mesh: two triangles. It is
+                // a private GPU canvas for the camera image, not a panel the user sees.
                 var plane = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 plane.name = "DecartStyleCaptureQuad";
                 plane.transform.SetParent(streamingCamera.transform, false);
@@ -190,6 +235,9 @@ namespace QuestVisionStream
 
             captureRenderer.sharedMaterial = _captureMaterial;
 
+            // Scale the private canvas to match the desired capture camera aspect.
+            // This preserves the camera image rather than stretching it. If the stream
+            // shape differs, the configured background color fills unused pixels.
             var sourceAspect = Mathf.Max(0.1f, _webcamTexture.width / (float)_webcamTexture.height);
             var targetAspect = Mathf.Max(0.1f, _effectiveStreamResolution.x / (float)Mathf.Max(1, _effectiveStreamResolution.y));
             var quadWidth = sourceAspect >= targetAspect ? sourceAspect : targetAspect;
@@ -198,8 +246,9 @@ namespace QuestVisionStream
 
             streamingCamera.clearFlags = CameraClearFlags.SolidColor;
             streamingCamera.backgroundColor = captureBackgroundColor;
-            // Orthographic capture makes this a faithful 2D copy of the source texture;
-            // it is transport input, not an attempt to reproject the view in 3D.
+            // Unity WebRTC's active API captures a Camera. This orthographic camera
+            // produces a fixed-size GPU render target from the quad with no CPU readback.
+            // It is transport input, not an attempt to reproject the view in 3D.
             streamingCamera.orthographic = true;
             streamingCamera.orthographicSize = 0.5f;
             streamingCamera.aspect = targetAspect;
@@ -216,6 +265,8 @@ namespace QuestVisionStream
         {
             if (_captureMaterial != null)
             {
+                // WebCamTexture is a live texture: this assigns its GPU surface once.
+                // Later camera frames update that same surface automatically.
                 _captureMaterial.mainTexture = _webcamTexture;
             }
         }
@@ -224,6 +275,8 @@ namespace QuestVisionStream
         {
             // These are the only outbound video controls for this sender. The server must
             // use a compatible codec; the active prefab prefers VP8 with the Python server.
+            // CaptureStreamTrack creates a WebRTC video track: a timed, compressed stream
+            // of frames, not a saved video file and not a one-time image upload.
             VideoStreamTrack.NeedReceivedVideoFlipVertically = flipReceivedVideoVertically;
             webRtcConnection.SetCustomWebSocketUrl(signalingServerUrl);
             webRtcConnection.SetStreamingCamera(streamingCamera);
@@ -253,6 +306,16 @@ namespace QuestVisionStream
             return !string.IsNullOrWhiteSpace(signalingServerUrl) &&
                    signalingServerUrl.StartsWith("wss://", System.StringComparison.OrdinalIgnoreCase) &&
                    !signalingServerUrl.Contains("REPLACE-WITH", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool HasReadyPassthroughFrame()
+        {
+            var texture = passthroughCameraManager == null ? null : passthroughCameraManager.WebCamTexture;
+            return texture != null &&
+                   texture.isPlaying &&
+                   texture.didUpdateThisFrame &&
+                   texture.width > 32 &&
+                   texture.height > 32;
         }
 
         private void BindReturnedFrameDisplay()

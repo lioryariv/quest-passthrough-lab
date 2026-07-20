@@ -94,18 +94,21 @@ def parse_arguments():
     parser.add_argument(
         '--webrtc-video-codec',
         choices=['h264', 'vp8'],
-        default='h264',
-        help='Preferred WebRTC codec for returned video negotiation (use vp8 for the Decart-style Unity path)',
+        default='vp8',
+        help='Preferred WebRTC codec for returned video negotiation (default: vp8 for the Decart-style Unity path)',
     )
     return parser.parse_args()
 
 async def main():
     args = parse_arguments()
-    configure_return_h264_encoder(
-        default_bitrate=args.return_h264_default_bitrate,
-        min_bitrate=args.return_h264_min_bitrate,
-        max_bitrate=args.return_h264_max_bitrate,
-    )
+    # The active Quest client requests VP8. H264 tuning only applies when H264
+    # is deliberately selected for a separate compatibility experiment.
+    if args.webrtc_video_codec == 'h264':
+        configure_return_h264_encoder(
+            default_bitrate=args.return_h264_default_bitrate,
+            min_bitrate=args.return_h264_min_bitrate,
+            max_bitrate=args.return_h264_max_bitrate,
+        )
 
     processor = create_processor(args.processor)
     if processor is None:
@@ -118,12 +121,13 @@ async def main():
     print(f"Return video path: {args.return_video_path}")
     print(f"Data-channel frame transport: {args.data_channel_frame_transport}")
     print(f"Benchmark return max width: {args.return_max_width}")
-    print(
-        "Return H264 bitrate profile: "
-        f"default={args.return_h264_default_bitrate} "
-        f"min={args.return_h264_min_bitrate} "
-        f"max={args.return_h264_max_bitrate}"
-    )
+    if args.webrtc_video_codec == 'h264':
+        print(
+            "Return H264 bitrate profile: "
+            f"default={args.return_h264_default_bitrate} "
+            f"min={args.return_h264_min_bitrate} "
+            f"max={args.return_h264_max_bitrate}"
+        )
     print(f"Preferred WebRTC codec: {args.webrtc_video_codec}")
 
     video_processor = VideoProcessor(

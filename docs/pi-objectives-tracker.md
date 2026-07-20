@@ -20,6 +20,32 @@ Build and evaluate an "intercepted mode" where Quest passthrough frames go:
 3. back to headset
 4. displayed as close as possible to "direct mode"
 
+## Current Technical Decision
+
+The next high-value target is **stereo intercepted mode**, not more attempts to
+inject pixels into Meta's native passthrough compositor.
+
+Meta's public Passthrough Camera API exposes left and right forward-facing RGB
+cameras, plus camera calibration data, for CV/ML use. It does not document a
+public API for injecting arbitrary returned pixels into the headset's native
+passthrough compositor. The target must therefore be stated honestly:
+
+1. **Direct mode:** Meta's own normal passthrough view; this remains the quality
+   and latency reference.
+2. **Stereo intercepted mode:** left camera frame -> laptop -> left-eye Unity
+   surface, and right camera frame -> laptop -> right-eye Unity surface, using
+   the matching intrinsics/extrinsics.
+3. **Depth-assisted stereo mode:** optional scene depth/raycast geometry reduces
+   some reprojection error, but remains a custom Unity view.
+
+Stereo should materially improve per-eye perspective and near-field parallax
+over the current one-camera-to-both-eyes mode. It cannot make the result equal
+to direct mode: returned camera images still have transport latency, public
+camera coverage does not equal the full native user view, and the native
+compositor remains outside the public API.
+
+Source: [Meta Passthrough Camera API overview](https://developers.meta.com/horizon/documentation/unity/unity-pca-overview/).
+
 Direct mode:
 - Quest's normal passthrough view shown by the headset pipeline
 
@@ -39,18 +65,20 @@ The working question is:
 
 Current repo path:
 
-- `PCAVideoStreamer`
-  - captures passthrough frames through `WebCamTextureManager`
-  - sends a single camera stream to the laptop
+- `WebCamTextureManager`
+  - captures one selected Quest passthrough camera texture
+- `DecartStylePassthroughStreamer`
+  - maps that texture to a private Unity capture camera
+  - sends one outbound Unity WebRTC video track to the laptop
 - `QuestVisionStreamEvents`
-  - receives returned processed frames
+  - receives the returned WebRTC texture through SimpleWebRTC
   - supports mode switching between:
-    - passthrough preview
-    - returned frames
-    - metadata only
-    - world-aware returned frames
+    - direct normal view
+    - flat return view
+    - camera-curved return view
+    - depth-warped return view
 - `WorldAwareReturnedFrameRenderer`
-  - attempts a more camera-aware returned-frame presentation than a simple debug panel
+  - maps the same returned texture to camera-calibrated Unity geometry
   - still renders Unity content, not Meta's internal passthrough compositor
 
 Important current truth:
@@ -65,10 +93,12 @@ Important current truth:
 What the current "return view" path is actually doing:
 
 1. Quest captures one passthrough camera stream through `WebCamTextureManager`.
-2. `PCAVideoStreamer` sends that single RGB stream to the laptop.
-3. The laptop returns one processed frame at a time as a base64-encoded JPEG payload.
-4. `QuestVisionStreamEvents` decodes that JPEG into a Unity `Texture2D`.
-5. `WorldAwareReturnedFrameRenderer` applies that one texture to a Unity-generated mesh.
+2. `DecartStylePassthroughStreamer` renders it to a private Unity camera and
+   sends one WebRTC video track to the laptop.
+3. The laptop processes the frame and returns one WebRTC video track.
+4. SimpleWebRTC exposes the decoded return texture directly to a Unity `RawImage`.
+5. `WorldAwareReturnedFrameRenderer` can apply that same texture to a
+   Unity-generated mesh.
 6. Mesh vertices are positioned using passthrough camera intrinsics plus either:
    - a fixed shell,
    - environment raycast hits,
@@ -482,7 +512,7 @@ Safe way to describe the current state:
 
 ## Source Files To Revisit First
 
-- [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/PCAVideoStreamer.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/PCAVideoStreamer.cs)
+- [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/DecartStylePassthroughStreamer.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/DecartStylePassthroughStreamer.cs)
 - [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs)
 - [`unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs)
 - [`unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraUtils.cs`](/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/_ExternalAssets/PassthroughCameraApiSamples/PassthroughCamera/Scripts/PassthroughCameraUtils.cs)
