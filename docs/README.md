@@ -24,5 +24,8 @@ Integration details:
 Curved return-view tuning:
 - `docs/curved-return-view-tuning-guide.md`
 
+Diffusion proof of concept:
+- `docs/diffusion-poc.md`
+
 Historical Unity deployment setup:
 - `docs/unity-phase-1-quest-setup.md`

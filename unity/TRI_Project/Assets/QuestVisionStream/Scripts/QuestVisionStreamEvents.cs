@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -21,6 +22,11 @@ namespace QuestVisionStream
             // Appended to preserve serialized values of the existing modes.
             DepthWarpedReturnedFrames
         }
+
+        // The depth-warped shell remains in the project for later experiments,
+        // but it is intentionally unavailable in the current headset mode cycle.
+        // This keeps return-view testing focused on the flat/curved camera modes.
+        private const bool DepthWarpedReturnModeEnabled = false;
 
         public static string LastEventMessage { get; private set; } = "No QuestVisionStream events yet";
         public RawImage ReturnedFrameRawImage => returnedFrameRawImage;
@@ -52,6 +58,8 @@ namespace QuestVisionStream
         [SerializeField] private float returnedFrameVerticalOffsetMeters = -0.12f;
         [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
         [SerializeField] private bool flipReturnedFrameVertically = false;
+        [Tooltip("Hide a newly allocated external WebRTC texture briefly while Unity.WebRTC initializes it.")]
+        [Min(0f)][SerializeField] private float externalReturnTrackWarmupSeconds = 0.15f;
         [SerializeField] private float remoteTrackStartupTimeoutSeconds = 2.5f;
         [SerializeField] private bool pointSampleFlatBenchmark = false;
         [SerializeField] private int maxRemoteFrameApplyFps = 30;
@@ -78,6 +86,8 @@ namespace QuestVisionStream
         private int _lastRemoteWidth;
         private int _lastRemoteHeight;
         private bool _hasDisplayedReturnedFrame;
+        private int _externalReturnTrackGeneration;
+        private bool _externalReturnTrackRevealPending;
         private bool _benchmarkUnstable;
         private string _benchmarkFailureReason = "none";
         private string _lastBenchmarkLogLine;
@@ -179,7 +189,10 @@ namespace QuestVisionStream
                 }
                 else if (IsKeyPressed(KeyCode.Alpha0))
                 {
-                    SetDisplayMode(DisplayMode.DepthWarpedReturnedFrames);
+                    if (DepthWarpedReturnModeEnabled)
+                    {
+                        SetDisplayMode(DisplayMode.DepthWarpedReturnedFrames);
+                    }
                 }
             }
 
@@ -208,6 +221,13 @@ namespace QuestVisionStream
 
         public void SetDisplayMode(DisplayMode mode)
         {
+            // Old scenes can still deserialize this enum value. Redirect it to
+            // the camera-curved return mode until depth-warp testing resumes.
+            if (!DepthWarpedReturnModeEnabled && mode == DisplayMode.DepthWarpedReturnedFrames)
+            {
+                mode = DisplayMode.WorldAwareReturnedFrames;
+            }
+
             displayMode = mode;
             ApplyDisplayModeState();
             UpdateComparisonText();
@@ -242,7 +262,7 @@ namespace QuestVisionStream
                     SetDisplayMode(DisplayMode.WorldAwareReturnedFrames);
                     break;
                 case DisplayMode.WorldAwareReturnedFrames:
-                    SetDisplayMode(DisplayMode.DepthWarpedReturnedFrames);
+                    SetDisplayMode(DisplayMode.DepthMapView);
                     break;
                 case DisplayMode.DepthWarpedReturnedFrames:
                     SetDisplayMode(DisplayMode.DepthMapView);
@@ -334,12 +354,44 @@ namespace QuestVisionStream
             var textureOrSizeChanged = _externalReturnedFrameTexture != texture ||
                                        _lastRemoteWidth != width ||
                                        _lastRemoteHeight != height;
+            if (textureOrSizeChanged)
+            {
+                // A new decoder texture starts with a short initialization period.
+                // Do not reuse a previous track's ready state for this new track.
+                _hasDisplayedReturnedFrame = false;
+                _externalReturnTrackRevealPending = true;
+                // Record this immediately. Waiting until after the warm-up gate would
+                // make every callback look like a new texture and keep the panel hidden.
+                _lastRemoteWidth = width;
+                _lastRemoteHeight = height;
+            }
             _externalReturnedFrameTexture = texture;
+
+            if (textureOrSizeChanged)
+            {
+                // On this package, OnVideoReceived can mean "a texture was allocated"
+                // rather than "a new decoded frame arrived." Wait by time, not callback
+                // count, so the panel cannot remain hidden forever.
+                returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
+                ApplyReturnedFrameUvRect();
+                returnedFrameRawImage.color = new Color(1f, 1f, 1f, 0f);
+                UpdateReturnedFrameLayout(width, height);
+                _returnedFrameSource = "webrtc-track-external";
+                var generation = ++_externalReturnTrackGeneration;
+                StartCoroutine(RevealExternalReturnTextureAfterWarmup(texture, generation));
+                LastEventMessage = "Warming return track";
+                return;
+            }
+
+            if (_externalReturnTrackRevealPending)
+            {
+                return;
+            }
 
             // The decoded WebRTC texture normally updates in place. Reconfigure
             // the Unity UI only when its reference or dimensions change, while
             // still recording every decoded frame below.
-            if (textureOrSizeChanged)
+            if (textureOrSizeChanged || !_hasDisplayedReturnedFrame)
             {
                 returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
                 ApplyReturnedFrameUvRect();
@@ -357,6 +409,29 @@ namespace QuestVisionStream
             _returnedFrameSource = "webrtc-track-external";
             _remoteVideoTrackState = "frames-active";
             MarkReturnedVideoReady();
+        }
+
+        private IEnumerator RevealExternalReturnTextureAfterWarmup(Texture texture, int generation)
+        {
+            if (externalReturnTrackWarmupSeconds > 0f)
+            {
+                yield return new WaitForSecondsRealtime(externalReturnTrackWarmupSeconds);
+            }
+
+            // Ignore a delayed reveal for an old track after reconnect/resolution change.
+            if (generation != _externalReturnTrackGeneration || texture != _externalReturnedFrameTexture ||
+                returnedFrameRawImage == null)
+            {
+                yield break;
+            }
+
+            returnedFrameRawImage.texture = ReturnedFrameDisplayTexture;
+            ApplyReturnedFrameUvRect();
+            returnedFrameRawImage.color = new Color(1f, 1f, 1f, returnedFrameOpacity);
+            UpdateReturnedFrameLayout(texture.width, texture.height);
+            _externalReturnTrackRevealPending = false;
+            MarkReturnedVideoReady();
+            ApplyDisplayModeState();
         }
 
         private void HandleServerMessage(string json)
@@ -848,6 +923,8 @@ namespace QuestVisionStream
                 return;
             }
 
+            // Flat return view is the transport benchmark and receives the decoder's
+            // orientation directly. Curved projection can opt into a separate UV flip.
             var shouldFlipTexture = displayMode != DisplayMode.ReturnedFrames && flipReturnedFrameVertically;
             returnedFrameRawImage.uvRect = shouldFlipTexture
                 ? new Rect(0f, 1f, 1f, -1f)
@@ -1133,6 +1210,9 @@ namespace QuestVisionStream
             var payloadKb = payload == null ? 0f : payload.payload_bytes / 1024f;
             var processingMs = payload == null ? 0f : payload.processing_ms;
             var detections = payload == null ? 0 : payload.detections_count;
+            var diffusionBackend = string.IsNullOrWhiteSpace(payload?.metadata?.backend) ? "n/a" : payload.metadata.backend;
+            var droppedInputFrames = payload?.metadata?.dropped_input_frames ?? 0;
+            var backendProcessingMs = payload?.metadata?.reported_backend_processing_ms ?? 0f;
             var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
             var sender = DecartStylePassthroughStreamer.ActiveInstance;
             var captureSize = sender == null || sender.SourceResolution == Vector2Int.zero
@@ -1158,7 +1238,8 @@ namespace QuestVisionStream
                 $"Remote track: {_remoteVideoTrackState} | Sender: Decart Unity WebRTC\n" +
                 $"Target FPS: {(sender == null ? 0 : sender.MaximumFramerate)} | Bitrate: {(sender == null ? 0 : sender.MinimumBitrateBps / 1_000_000)}-{(sender == null ? 0 : sender.MaximumBitrateBps / 1_000_000)} Mbps\n" +
                 $"Capture active: {(sender != null && sender.IsCaptureActive)} | Benchmark: {benchmarkState}\n" +
-                $"Processing: {processingMs:F1} ms | Detections: {detections}\n" +
+                $"Processing: {processingMs:F1} ms | Backend: {diffusionBackend} ({backendProcessingMs:F1} ms) | Dropped: {droppedInputFrames}\n" +
+                $"Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
                 "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 DepthMap  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurvedWrap  0 DepthWarp | X StereoPlane | Y StereoCurved";
@@ -1398,6 +1479,9 @@ namespace QuestVisionStream
         {
             public string processor;
             public int frame_index;
+            public string backend;
+            public int dropped_input_frames;
+            public float reported_backend_processing_ms;
         }
 
         [Serializable]

@@ -5,12 +5,14 @@ from .identity_processor import IdentityProcessor
 
 AVAILABLE_PROCESSORS = (
     "identity",
+    "orientation",
     "edge",
     "yolo",
     "florence2",
     "owl2",
     "grounding_dino",
     "body",
+    "diffusion",
 )
 
 
@@ -18,11 +20,15 @@ def list_available_processors() -> list[str]:
     return list(AVAILABLE_PROCESSORS)
 
 
-def create_processor(name: str) -> FrameProcessor | None:
+def create_processor(name: str, **kwargs) -> FrameProcessor | None:
     name = (name or "").lower().strip()
 
     if name in ("identity", "passthrough", "noop", "none"):
         return IdentityProcessor()
+
+    if name in ("orientation", "orientation-probe"):
+        from .orientation_processor import OrientationProcessor
+        return OrientationProcessor()
 
     if name in ("edge", "edges", "canny"):
         return EdgeProcessor()
@@ -46,5 +52,9 @@ def create_processor(name: str) -> FrameProcessor | None:
     if name == "body":
         from detectors.body_tracker import track_body
         return DetectorAdapter("body", track_body)
+
+    if name == "diffusion":
+        from .diffusion_processor import DiffusionProcessor
+        return DiffusionProcessor(**kwargs)
 
     return None

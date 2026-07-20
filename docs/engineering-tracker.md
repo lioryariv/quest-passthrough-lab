@@ -21,6 +21,25 @@ Quest WebCamTexture -> private quad + Unity camera -> Unity WebRTC video track
 -> laptop processor -> WebRTC return track -> Unity returned-frame renderer
 ```
 
+### Diffusion POC: implemented, awaiting GPU backend
+
+**Status:** code complete; local MPS works in normal macOS Terminal.
+
+- Added `diffusion` as a fixed-size (`384x216`), four-step LCM image-to-image
+  processor with CLI prompt/configuration.
+- Heavy processors now run through a one-slot latest-frame-wins worker; an
+  in-memory stress check confirmed that stale inputs are dropped instead of
+  accumulating latency.
+- Added a localhost-only FarmShare GPU worker and SSH-forwarding runbook.
+- The Quest overlay now shows diffusion backend, backend processing time, and
+  dropped input frames.
+
+Important validation caveat:
+
+- PyTorch reports `mps_available=False` inside Codex's macOS sandbox, but an
+  unsandboxed run on this M1 Pro returns `True` and successfully creates an MPS
+  tensor. Run MPS checks and the diffusion server from a normal Terminal.
+
 ### TODO: GPU-blit sender benchmark
 
 **Status:** planned benchmark, not active runtime code.

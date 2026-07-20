@@ -53,7 +53,7 @@ MonoBehaviour:
   streamResolution: {x: 1280, y: 960}
   preservePassthroughAspect: 1
   autoConnect: 1
-  flipReceivedVideoVertically: 1
+  flipReceivedVideoVertically: 0
   videoMinBitrateBps: 2000000
   videoMaxBitrateBps: 6000000
   videoMaxFramerate: 24

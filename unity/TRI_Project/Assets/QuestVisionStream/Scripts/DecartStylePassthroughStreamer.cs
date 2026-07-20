@@ -29,7 +29,8 @@ namespace QuestVisionStream
         [SerializeField] private Vector2Int streamResolution = new Vector2Int(1280, 960);
         [SerializeField] private bool preservePassthroughAspect = true;
         [SerializeField] private bool autoConnect = true;
-        [SerializeField] private bool flipReceivedVideoVertically = true;
+        [Tooltip("The laptop return path applies the single vertical correction before encoding. Keep this false so Unity.WebRTC does not add a second flip.")]
+        [SerializeField] private bool flipReceivedVideoVertically = false;
         [SerializeField] private ulong videoMinBitrateBps = 2000000UL;
         [SerializeField] private ulong videoMaxBitrateBps = 6000000UL;
         [SerializeField] private uint videoMaxFramerate = 24U;
@@ -70,6 +71,12 @@ namespace QuestVisionStream
             }
 
             ActiveInstance = this;
+
+            // This is a static Unity.WebRTC setting. Apply it before any connection or
+            // decoded texture can exist, rather than after passthrough-camera startup in
+            // Start(). That prevents the first returned frame from using a different
+            // orientation than later frames.
+            ApplyReceivedVideoOrientation();
         }
 
         private IEnumerator Start()
@@ -275,14 +282,21 @@ namespace QuestVisionStream
         {
             // These are the only outbound video controls for this sender. The server must
             // use a compatible codec; the active prefab prefers VP8 with the Python server.
+            // Orientation ownership is intentionally singular: the laptop produces upright
+            // BGR pixels, and the laptop return path applies the one required vertical correction.
             // CaptureStreamTrack creates a WebRTC video track: a timed, compressed stream
             // of frames, not a saved video file and not a one-time image upload.
-            VideoStreamTrack.NeedReceivedVideoFlipVertically = flipReceivedVideoVertically;
+            ApplyReceivedVideoOrientation();
             webRtcConnection.SetCustomWebSocketUrl(signalingServerUrl);
             webRtcConnection.SetStreamingCamera(streamingCamera);
             webRtcConnection.SetVideoResolution(_effectiveStreamResolution.x, _effectiveStreamResolution.y);
             webRtcConnection.SetEncodingProfile(videoMinBitrateBps, videoMaxBitrateBps, videoMaxFramerate);
             webRtcConnection.SetAutoStartVideoTransmission(true);
+        }
+
+        private void ApplyReceivedVideoOrientation()
+        {
+            VideoStreamTrack.NeedReceivedVideoFlipVertically = flipReceivedVideoVertically;
         }
 
         private Vector2Int GetEffectiveStreamResolution()

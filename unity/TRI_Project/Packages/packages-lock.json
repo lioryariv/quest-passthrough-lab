@@ -11,8 +11,7 @@
       "depth": 0,
       "source": "local",
       "dependencies": {
-        "com.unity.webrtc": "3.0.0",
-        "com.unity.textmeshpro": "3.0.6"
+        "com.unity.webrtc": "3.0.0"
       }
     },
     "com.meta.xr.mrutilitykit": {
