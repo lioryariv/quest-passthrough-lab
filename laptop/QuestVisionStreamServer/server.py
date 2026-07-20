@@ -27,7 +27,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(description='QuestVisionStream Server')
     parser.add_argument(
         '--processor',
-        choices=['identity', 'orientation', 'edge', 'yolo', 'florence2', 'owl2', 'grounding_dino', 'body', 'diffusion'],
+        choices=['identity', 'edge', 'yolo', 'florence2', 'owl2', 'grounding_dino', 'body', 'diffusion'],
         default='identity',
         help='Frame processor to use (default: identity)',
     )

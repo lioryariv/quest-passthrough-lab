@@ -5,7 +5,6 @@ from .identity_processor import IdentityProcessor
 
 AVAILABLE_PROCESSORS = (
     "identity",
-    "orientation",
     "edge",
     "yolo",
     "florence2",
@@ -25,10 +24,6 @@ def create_processor(name: str, **kwargs) -> FrameProcessor | None:
 
     if name in ("identity", "passthrough", "noop", "none"):
         return IdentityProcessor()
-
-    if name in ("orientation", "orientation-probe"):
-        from .orientation_processor import OrientationProcessor
-        return OrientationProcessor()
 
     if name in ("edge", "edges", "canny"):
         return EdgeProcessor()
