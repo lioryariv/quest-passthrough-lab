@@ -25,29 +25,27 @@ Defaults are intentionally small and fixed:
 - strength: `0.35`
 - target: `1` generated frame per second
 
-## Local M1 Pro Gate
+## Local Apple Silicon Gate
 
 The local processor uses PyTorch MPS. It never silently falls back to CPU.
 
 ```bash
-cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python tools/check_mps.py
+cd <repo-root>/laptop/QuestVisionStreamServer
+python tools/check_mps.py
 ```
 
-Only continue locally when `mps_available=True` **in a normal macOS Terminal**.
-Codex's macOS sandbox can report a false `mps_available=False`; an unsandboxed
-smoke test on this MacBook confirmed that MPS is available and working.
+Only continue locally when `mps_available=True` in the host terminal.
 
 When MPS is available, install the new dependencies once:
 
 ```bash
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python -m pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 Then start the POC:
 
 ```bash
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py \
+python server.py \
   --processor diffusion \
   --diffusion-backend local-mps \
   --return-mode frames \
@@ -74,16 +72,16 @@ back to the laptop through SSH.
 python farmshare_diffusion_worker.py --host 127.0.0.1 --port 8765
 ```
 
-3. On the MacBook, forward the worker port through a FarmShare login host:
+3. On the host running the Quest server, forward the worker port through a FarmShare login host:
 
 ```bash
 ssh -N -L 8765:<gpu-node-hostname>:8765 <SUNetID>@<farmshare-login-host>
 ```
 
-4. On the MacBook, run the normal Quest server with the remote backend:
+4. On the host, run the normal Quest server with the remote backend:
 
 ```bash
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py \
+python server.py \
   --processor diffusion \
   --diffusion-backend remote-farmshare \
   --diffusion-remote-url ws://127.0.0.1:8765 \

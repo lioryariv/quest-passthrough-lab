@@ -38,15 +38,15 @@ Use this order at the start of a work session.
 ### 1. Start the laptop server
 
 ```bash
-cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
+cd <repo-root>/laptop/QuestVisionStreamServer
+python server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
 ```
 
 Useful variants:
 
 ```bash
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor yolo --return-mode both --return-video-path webrtc --webrtc-video-codec vp8
-/Users/tyleryu/miniconda3/envs/questvisionstream/bin/python server.py --processor edge --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
+python server.py --processor yolo --return-mode both --return-video-path webrtc --webrtc-video-codec vp8
+python server.py --processor edge --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
 ```
 
 ### 2. Start ngrok
@@ -73,7 +73,7 @@ wss://abcd-12-34-56-78.ngrok-free.app
 
 Open:
 
-- `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project`
+- `<repo-root>/unity/TRI_Project`
 
 Open scene:
 
@@ -166,12 +166,12 @@ The latest Codex cleanup verified that both of these were stopped:
 ## Files involved
 
 - Unity Decart bridge:
-  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/DecartStylePassthroughStreamer.cs`
+  - `<repo-root>/unity/TRI_Project/Assets/QuestVisionStream/Scripts/DecartStylePassthroughStreamer.cs`
 - Returned-view logic:
-  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs`
+  - `<repo-root>/unity/TRI_Project/Assets/QuestVisionStream/Scripts/QuestVisionStreamEvents.cs`
 - Curved / camera-plane renderer:
-  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs`
+  - `<repo-root>/unity/TRI_Project/Assets/QuestVisionStream/Scripts/WorldAwareReturnedFrameRenderer.cs`
 - Decart WebRTC package:
-  - `/Users/tyleryu/Repos/Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.firedragongamestudio.simplewebrtc/Runtime/Scripts/Connections/WebRTCConnection.cs`
+  - the `WebRTCConnection.cs` file in the local `SimpleWebRTC` package checkout
 - Laptop launcher:
-  - `/Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer/server.py`
+  - `<repo-root>/laptop/QuestVisionStreamServer/server.py`

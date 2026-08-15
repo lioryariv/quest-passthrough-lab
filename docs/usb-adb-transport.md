@@ -30,8 +30,8 @@ available for a controlled raw-image and latency test.
 1. In `StaticObjectDetection.unity`, select `DecartPassthroughStreamer`.
 2. Disable `DecartStylePassthroughStreamer`.
 3. Add `UsbAdbPassthroughStreamer` to the same GameObject.
-4. Leave its endpoint as `ws://127.0.0.1:8765` and start at `640x360`, `15 FPS`,
-   JPEG quality `85`.
+4. Leave its endpoint as `ws://127.0.0.1:8765`. The scene's current quality
+   test is `960x960`, `15 FPS`, JPEG quality `95`.
 
 To return to Wi-Fi, disable `UsbAdbPassthroughStreamer` and re-enable
 `DecartStylePassthroughStreamer`. Do not enable both senders together.
@@ -65,6 +65,23 @@ adb reverse --list
 If the returned image is vertically inverted, restart the server with
 `--flip-vertical`; do not add a second Unity-side flip before confirming the
 baseline.
+
+## Quality ladder
+
+The resolution fields are maximum dimensions, not an instruction to stretch the
+camera image. With aspect preservation enabled, request a square size for a
+square camera image. Change one rung at a time, rebuild, and record the server
+`rate`, `in`, `out`, and `dropped` fields for at least one minute.
+
+| Rung | Stream size | JPEG quality | FPS | Purpose |
+| --- | --- | --- | --- | --- |
+| Baseline | 360x360 | 85 | 15 | Previous successful wired baseline |
+| Quality 1 | 960x960 | 95 | 15 | Current test: improve visible detail while retaining realtime cadence |
+| Quality 2 | 1280x1280 | 95 | 10 | Test native-camera-scale detail at a conservative cadence |
+
+Advance only when `dropped` stays near zero and returned motion remains
+comfortable. USB bandwidth alone is not the only limit: Quest-side JPEG
+encode/readback and returned-image decode can become the bottleneck.
 
 ## Limits of this first implementation
 

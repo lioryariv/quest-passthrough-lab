@@ -26,8 +26,8 @@ Expected time: 5 minutes.
 1. In a terminal:
 
 ```bash
-cd /Users/tyleryu/Repos/UnityGames/quest-passthrough-lab/laptop/QuestVisionStreamServer
-python3 server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
+cd <repo-root>/laptop/QuestVisionStreamServer
+python server.py --processor identity --return-mode frames --return-video-path webrtc --webrtc-video-codec vp8
 ```
 
 2. In a second terminal:
