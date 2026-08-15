@@ -9,7 +9,7 @@ Use this file to avoid repeating loops. If we try something significant, it shou
 - what happened
 - whether to keep, revisit later, or avoid
 
-## Current Runtime Status: 2026-07-19
+## Current Runtime Status: 2026-07-20
 
 The supported sender is now `DecartStylePassthroughStreamer`. The old
 `PCAVideoStreamer` Android-plugin path was removed.
@@ -118,10 +118,10 @@ RGB texture to both eyes.
 4. Keep camera-curved as the stable calibrated display baseline unless depth
    warp shows a repeatable visual benefit without stutter.
 
-## Current stable baseline
+## Retired baseline: July 9 Android-plugin path
 
-> Historical: this section describes the retired Android-plugin baseline from
-> July 9. Keep it only as an experiment record; do not use it as a runbook.
+> Historical only. The supported runtime is documented in `STATUS.md` and
+> `tri-questvisionstream-runbook.md`.
 
 As of July 9, 2026:
 
@@ -180,7 +180,11 @@ Current recommendation:
 
 ## Long-term guardrails
 
-### Android plugin source of truth
+### Historical Android-plugin source-of-truth guardrail
+
+> This section applies to the retired Android-plugin sender and is preserved
+> only to explain the old build failures. It does not describe the supported
+> runtime.
 
 Keep exactly one source of truth for the Quest Android plugin:
 

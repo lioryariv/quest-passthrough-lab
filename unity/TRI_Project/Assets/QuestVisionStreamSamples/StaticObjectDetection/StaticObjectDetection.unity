@@ -178,7 +178,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 555725d48e9051a4bb6b8d45178c2fdd, type: 3}
-  m_Name: 
+  m_Name:
   m_EditorClassIdentifier: 
   projectionSurfaceType: 0
   overlayType: 1
@@ -2154,7 +2154,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: m_Enabled
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
@@ -2167,8 +2167,41 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 398119876957031289}
   m_SourcePrefab: {fileID: 100100000, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+--- !u!1 &398119876957031288 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+  m_PrefabInstance: {fileID: 398119876957031287}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &398119876957031289
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 398119876957031288}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f78e41b817542009a2b3419aa846d47, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::QuestVisionStream.UsbAdbPassthroughStreamer
+  passthroughCameraManager: {fileID: 0}
+  localPreviewRawImage: {fileID: 0}
+  questVisionStreamEvents: {fileID: 0}
+  deviceWebSocketUrl: ws://127.0.0.1:8765
+  streamResolution: {x: 640, y: 360}
+  preservePassthroughAspect: 1
+  jpegQuality: 85
+  maximumFramesPerSecond: 15
+  passthroughStartupTimeoutSeconds: 15
+  streamingCamera: {fileID: 0}
+  captureRenderer: {fileID: 0}
+  capturePlaneDistance: 1
+  captureBackgroundColor: {r: 0, g: 0, b: 0, a: 1}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

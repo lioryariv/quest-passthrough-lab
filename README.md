@@ -2,33 +2,19 @@
 
 Working Quest 3 passthrough-camera -> laptop processing prototype.
 
-## Start from zero
+## Start here
 
-If someone is brand new, teach it in this order:
+For the current working system, read these in order:
 
-1. Install the Meta Horizon app on their phone.
-2. Turn on Developer Mode for the Quest in that app.
-3. Install Unity Hub on the Mac.
-4. Install Unity `6000.4.10f1` with Android Build Support, Android SDK/NDK, and OpenJDK.
-5. Install Meta Quest Developer Hub on the Mac if available.
-6. Plug the headset into the Mac with USB-C and accept the USB debugging prompt in-headset.
-7. Open `unity/TRI_Project` in Unity and wait for imports to finish.
-8. Switch to the `Meta Quest` build profile.
-9. Open `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`.
-10. Start the laptop server in `laptop/QuestVisionStreamServer`.
-11. Start ngrok and copy the `https://...` forwarding URL as `wss://...` into Unity.
-12. Use `Build And Run` to install the app onto the Quest.
-13. First smoke test: `python server.py --processor identity --return-mode frames --return-video-path webrtc`.
-14. Then try `edge`, then `yolo --return-mode both --return-video-path webrtc`.
+1. `docs/STATUS.md` — what is supported and what remains unproven.
+2. `docs/tri-questvisionstream-runbook.md` — the current operator test.
+3. `docs/project-code-learning-guide.md` — how the active path is wired.
 
-If the person gets stuck, the usual failure points are:
+For first-time Unity or headset setup, use the historical guide:
 
-- headset not authorized in `adb devices`
-- wrong or stale `wss://` URL
-- laptop server not running before the headset app connects
-- Unity still waiting for passthrough camera permission or initialization
+- `docs/unity-phase-1-quest-setup.md`
 
-The current validated path is:
+The validated architecture is:
 
 1. Quest passthrough camera frames in `unity/TRI_Project`
 2. Decart-style Unity WebRTC bridge on-device
@@ -39,7 +25,7 @@ The current validated path is:
 
 Current working server configuration:
 
-- Python env: `/Users/tyleryu/miniconda3/envs/questvisionstream`
+- Python environment: use a project environment with Python `3.10.x`
 - Python version: `3.10.x`
 - Laptop server launch for identity return-view testing: `python server.py --processor identity --return-mode frames --return-video-path webrtc`
 - Current stable benchmark target on Quest send path: `640x360 @ 15 FPS`
@@ -57,7 +43,9 @@ Current working server configuration:
 
 Active Decart-style path:
 
-- `TRI_Project` now references Decart's `SimpleWebRTC` and `NativeWebSocket` packages directly from `/Users/tyleryu/Repos/Decart-XR`
+- `TRI_Project` references Decart's `SimpleWebRTC` and `NativeWebSocket` through
+  local package paths. Update those paths in `Packages/manifest.json` to match
+  the checkout on the host machine, or replace them with pinned package sources.
 - `DecartStylePassthroughStreamer` is the active and only supported sender; the Android QuestVisionStream plugin path was retired on 2026-07-19
 - For this path, start the laptop server with `--webrtc-video-codec vp8` to better match Decart's codec preference
 
@@ -84,33 +72,12 @@ If you only see passthrough video in Unity, verify:
 - `docs/` -> setup notes and current runbooks
 - `external/` -> validated upstream/fork references used during bring-up
 
-## Current status
+## Documentation map
 
-- `external/Unity-QuestVisionStream` was fixed and validated first
-- the working QuestVisionStream integration was then synced into `unity/TRI_Project`
-- TRI now works end-to-end after fixing:
-  - Android build/export issues
-  - broken `WebCamTextureManagerPrefab` script reference
-  - missing runtime Android plugin jar in TRI
+See `docs/README.md` for the complete map. The two living trackers are:
 
-## Start here
-
-- Code learning guide:
-  - `docs/project-code-learning-guide.md`
-- Current operator runbook:
-  - `docs/tri-questvisionstream-runbook.md`
-- Current PI tracker:
-  - `docs/pi-objectives-tracker.md`
-- Current engineering tracker:
-  - `docs/engineering-tracker.md`
-- Curved return-view tuning guide:
-  - `docs/curved-return-view-tuning-guide.md`
-- Integration / architecture notes:
-  - `docs/questvisionstream-integration.md`
-- Historical Quest setup doc:
-  - `docs/unity-phase-1-quest-setup.md`
-- Frame-return upgrade notes:
-  - `docs/beginner-step-by-step.md`
+- `docs/engineering-tracker.md` for implementation history and technical decisions.
+- `docs/pi-objectives-tracker.md` for research questions and evidence.
 
 ## Notes
 
@@ -119,5 +86,7 @@ If you only see passthrough video in Unity, verify:
 - A wiki tracker was historically kept outside this repo on the original
   operator's machine (`<knowledge-base>/projects/meta-quest-passthrough/quest-passthrough-project.md`);
   it is not part of this checkout.
-- Main repo pushed state: `3bb18c0`
-- External working QuestVisionStream commit: `0666369`
+- The latest local repository commit when this status was checked was
+  `5553ad9` (`local diffusion wip`, 2026-07-20).
+- `0666369` is retained as the historical external QuestVisionStream fix
+  reference, not as the current TRI runtime source.

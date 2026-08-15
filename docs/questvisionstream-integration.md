@@ -1,5 +1,9 @@
 # QuestVisionStream Integration Notes
 
+> **Historical integration record:** these fixes explain the original bring-up.
+> The Android-plugin sender described here is retired; the current supported
+> path is documented in `STATUS.md` and `tri-questvisionstream-runbook.md`.
+
 > Historical record: this document describes the removed Android-plugin path.
 > The supported runtime path is now `DecartPassthroughStreamer`; use
 > `tri-questvisionstream-runbook.md` for current setup.

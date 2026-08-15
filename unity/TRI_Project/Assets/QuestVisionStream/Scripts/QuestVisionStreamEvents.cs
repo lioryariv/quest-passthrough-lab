@@ -1215,12 +1215,23 @@ namespace QuestVisionStream
             var backendProcessingMs = payload?.metadata?.reported_backend_processing_ms ?? 0f;
             var frameAgeMs = _lastVideoFrameReceivedAt > 0f ? (Time.unscaledTime - _lastVideoFrameReceivedAt) * 1000f : 0f;
             var sender = DecartStylePassthroughStreamer.ActiveInstance;
-            var captureSize = sender == null || sender.SourceResolution == Vector2Int.zero
+            var usbSender = sender == null ? FindFirstObjectByType<UsbAdbPassthroughStreamer>() : null;
+            var captureSize = sender != null
+                ? sender.SourceResolution == Vector2Int.zero ? "n/a" : $"{sender.SourceResolution.x}x{sender.SourceResolution.y}"
+                : usbSender == null || usbSender.SourceResolution == Vector2Int.zero
                 ? "n/a"
-                : $"{sender.SourceResolution.x}x{sender.SourceResolution.y}";
-            var outboundSize = sender == null || sender.EffectiveStreamResolution == Vector2Int.zero
+                : $"{usbSender.SourceResolution.x}x{usbSender.SourceResolution.y}";
+            var outboundSize = sender != null
+                ? sender.EffectiveStreamResolution == Vector2Int.zero ? "n/a" : $"{sender.EffectiveStreamResolution.x}x{sender.EffectiveStreamResolution.y}"
+                : usbSender == null || usbSender.EffectiveStreamResolution == Vector2Int.zero
                 ? "n/a"
-                : $"{sender.EffectiveStreamResolution.x}x{sender.EffectiveStreamResolution.y}";
+                : $"{usbSender.EffectiveStreamResolution.x}x{usbSender.EffectiveStreamResolution.y}";
+            var senderLabel = sender != null ? "Decart Unity WebRTC" : usbSender != null ? "USB ADB JPEG" : "none";
+            var targetFps = sender != null ? (int)sender.MaximumFramerate : usbSender != null ? usbSender.MaximumFramesPerSecond : 0;
+            var bitrateLabel = sender != null
+                ? $"{sender.MinimumBitrateBps / 1_000_000}-{sender.MaximumBitrateBps / 1_000_000} Mbps"
+                : usbSender != null ? "JPEG (quality configured on Quest)" : "n/a";
+            var captureActive = sender != null ? sender.IsCaptureActive : usbSender != null && usbSender.IsCaptureActive;
             var displayTexture = ReturnedFrameDisplayTexture;
             var displaySize = displayTexture == null
                 ? "none"
@@ -1235,22 +1246,22 @@ namespace QuestVisionStream
                 $"Server source: {sourceSize}\n" +
                 $"Return path: {_returnedFrameSource}\n" +
                 $"Format: {mime} | Payload: {payloadKb:F0} KB | Filter: {filterLabel}\n" +
-                $"Remote track: {_remoteVideoTrackState} | Sender: Decart Unity WebRTC\n" +
-                $"Target FPS: {(sender == null ? 0 : sender.MaximumFramerate)} | Bitrate: {(sender == null ? 0 : sender.MinimumBitrateBps / 1_000_000)}-{(sender == null ? 0 : sender.MaximumBitrateBps / 1_000_000)} Mbps\n" +
-                $"Capture active: {(sender != null && sender.IsCaptureActive)} | Benchmark: {benchmarkState}\n" +
+                $"Remote track: {_remoteVideoTrackState} | Sender: {senderLabel}\n" +
+                $"Target FPS: {targetFps} | Bitrate: {bitrateLabel}\n" +
+                $"Capture active: {captureActive} | Benchmark: {benchmarkState}\n" +
                 $"Processing: {processingMs:F1} ms | Backend: {diffusionBackend} ({backendProcessingMs:F1} ms) | Dropped: {droppedInputFrames}\n" +
                 $"Detections: {detections}\n" +
                 $"Receive FPS: {_videoFramesPerSecond:F1} | Frame age: {frameAgeMs:F0} ms\n" +
                 $"Last event: {LastEventMessage}\n" +
                 "Keys: 1 Preview  2 Flat  3 Curved  4 CameraPlane  5 DepthMap  6 Metadata  7 StereoPlane  8 StereoCurved  9 FlatCurvedWrap  0 DepthWarp | X StereoPlane | Y StereoCurved";
 
-            LogCanonicalBenchmarkLine(captureSize, outboundSize, frameSize, displaySize, sourceSize);
+            LogCanonicalBenchmarkLine(senderLabel, captureSize, outboundSize, frameSize, displaySize, sourceSize);
         }
 
-        private void LogCanonicalBenchmarkLine(string captureSize, string outboundSize, string returnedSize, string displayedSize, string sourceSize)
+        private void LogCanonicalBenchmarkLine(string senderLabel, string captureSize, string outboundSize, string returnedSize, string displayedSize, string sourceSize)
         {
             var line =
-                $"[QualityBenchmark] sender=decart quest-capture={captureSize} unity-outbound={outboundSize} laptop-in={sourceSize} return={returnedSize} displayed={displayedSize} unstable={_benchmarkUnstable}";
+                $"[QualityBenchmark] sender={senderLabel} quest-capture={captureSize} unity-outbound={outboundSize} laptop-in={sourceSize} return={returnedSize} displayed={displayedSize} unstable={_benchmarkUnstable}";
             if (line == _lastBenchmarkLogLine)
             {
                 return;

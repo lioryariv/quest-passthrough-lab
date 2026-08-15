@@ -1,5 +1,8 @@
 # Unity Phase 1: Quest setup
 
+> **Historical:** Phase 1 is complete. Use `STATUS.md` and
+> `tri-questvisionstream-runbook.md` for the current runtime.
+
 This document is historical setup context for the original Quest deployment bring-up.
 
 If you want the current working TRI + QuestVisionStream flow, use:
