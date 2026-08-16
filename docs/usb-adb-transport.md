@@ -46,7 +46,7 @@ To return to Wi-Fi, disable `UsbAdbPassthroughStreamer` and re-enable
 
 ```bash
 cd laptop/QuestVisionStreamServer
-python usb_adb_server.py --processor identity
+python usb_adb_server.py --processor identity --jpeg-quality 95
 ```
 
 3. In a second terminal, create the device-to-Mac USB mapping:
@@ -66,22 +66,54 @@ If the returned image is vertically inverted, restart the server with
 `--flip-vertical`; do not add a second Unity-side flip before confirming the
 baseline.
 
-## Quality ladder
+## Systematic quality search
 
 The resolution fields are maximum dimensions, not an instruction to stretch the
 camera image. With aspect preservation enabled, request a square size for a
-square camera image. Change one rung at a time, rebuild, and record the server
-`rate`, `in`, `out`, and `dropped` fields for at least one minute.
+square camera image. Do not maximize resolution, JPEG quality, and FPS at the
+same time: that would not identify the limiting stage.
+
+Keep JPEG quality at `95` in both Unity and the server, then find the highest
+resolution that sustains the target cadence. Test each setting for two minutes,
+record `rate`, `in`, `out`, and `dropped`, and accept it only if return rate is
+at least 95% of target with no growing frame delay. If the high endpoint fails,
+bisect the resolution range; after a stable resolution is found, use the same
+method to find the highest comfortable FPS.
 
 | Rung | Stream size | JPEG quality | FPS | Purpose |
 | --- | --- | --- | --- | --- |
 | Baseline | 360x360 | 85 | 15 | Previous successful wired baseline |
 | Quality 1 | 960x960 | 95 | 15 | Current test: improve visible detail while retaining realtime cadence |
-| Quality 2 | 1280x1280 | 95 | 10 | Test native-camera-scale detail at a conservative cadence |
+| Quality 2 | 1280x1280 | 95 | 15 | High endpoint for the resolution search |
+| Fallback midpoint | 1120x1120 | 95 | 15 | Use only if Quality 2 fails |
+| Quality 3 | stable resolution | 95 | 20 then 30 | FPS search after resolution is fixed |
 
 Advance only when `dropped` stays near zero and returned motion remains
 comfortable. USB bandwidth alone is not the only limit: Quest-side JPEG
-encode/readback and returned-image decode can become the bottleneck.
+encode/readback and returned-image decode can become the bottleneck. The
+Passthrough Camera API itself also has its own available camera configurations;
+do not request a size larger than the configuration actually reported by the
+headset.
+
+### Recorded results
+
+- **2026-08-15 — Quality 1 passed:** USB ADB reverse, identity processor,
+  `960x960`, target `15 FPS`, JPEG quality `95` on both Quest and host return.
+  The measured return rate was about `11.0 FPS`, with `19.1–19.3 Mbps` in each
+  direction and zero dropped frames. The returned view was qualitatively sharp
+  and stable in-headset.
+- **2026-08-15 — Quality 2 passed visually, missed cadence target:**
+  `1280x1280`, target `15 FPS`, JPEG quality `95`. Measured return rate was
+  `9.1–9.2 FPS`, with `29.7–30.7 Mbps` in each direction and zero drops. The
+  returned view still looked good with no perceived lag, but it does not meet
+  the 15-FPS target.
+- **Transport conclusion:** the observed combined application payload at
+  `1280x1280` is about `61 Mbps`, well below the currently negotiated
+  `480 Mbps` USB link. The immediate limit is therefore upstream Quest capture
+  / JPEG work or host return encoding, not raw USB capacity. Server logs now
+  include `pipeline` time to distinguish host work from the Quest-side limit.
+- **Next test:** `1120x1120`, target `15 FPS`, JPEG quality `95`. This is the
+  midpoint resolution test between the proven quality settings.
 
 ## Limits of this first implementation
 

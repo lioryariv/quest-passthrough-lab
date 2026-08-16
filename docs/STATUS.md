@@ -141,6 +141,8 @@ These belong in the engineering history, not in the operator runbook.
 - `docs/pi-objectives-tracker.md` — research/PI questions and evidence plan
 - `docs/curved-return-view-tuning-guide.md` — tuning the experimental curved view
 - `docs/decart-style-streaming-setup.md` — detailed current streaming setup
+- `docs/wired-pipeline-options.md` — measured wired pipeline, bottlenecks, and
+  replacement architecture options
 - `docs/diffusion-poc.md` — diffusion experiment and GPU-worker details
 - `docs/project-code-learning-guide.md` — guided tour of the current code
 - `docs/questvisionstream-integration.md` — historical integration details

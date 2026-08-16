@@ -40,7 +40,7 @@ def parse_arguments():
     )
     parser.add_argument("--host", default="127.0.0.1", help="Host-only listener for adb reverse (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="Host port forwarded to Quest localhost (default: 8765)")
-    parser.add_argument("--jpeg-quality", type=int, default=85, help="Returned JPEG quality, 1-100 (default: 85)")
+    parser.add_argument("--jpeg-quality", type=int, default=95, help="Returned JPEG quality, 1-100 (default: 95)")
     parser.add_argument("--flip-vertical", action="store_true", help="Flip incoming Quest images before processing")
     return parser.parse_args()
 
@@ -51,13 +51,17 @@ async def run_session(websocket, processor, jpeg_quality: int, flip_vertical: bo
     received = 0
     dropped = 0
     returned = 0
+    incoming_bytes = 0
+    outgoing_bytes = 0
+    session_started = time.perf_counter()
 
     async def worker():
-        nonlocal returned
+        nonlocal returned, outgoing_bytes
         while not stop_event.is_set():
             sequence, capture_timestamp_ms, image = await pending_frames.get()
             started = time.perf_counter()
             result = await asyncio.to_thread(processor.process, image, None, sequence)
+            processor_finished = time.perf_counter()
             if result is None or result.image is None:
                 continue
 
@@ -73,12 +77,19 @@ async def run_session(websocket, processor, jpeg_quality: int, flip_vertical: bo
             payload = HEADER.pack(RETURN_FRAME, sequence, capture_timestamp_ms) + encoded.tobytes()
             await websocket.send(payload)
             returned += 1
+            outgoing_bytes += len(payload) - HEADER.size
             if returned == 1 or returned % 30 == 0:
-                processing_ms = (time.perf_counter() - started) * 1000.0
+                elapsed_seconds = max(0.001, time.perf_counter() - session_started)
+                processing_ms = (processor_finished - started) * 1000.0
+                pipeline_ms = (time.perf_counter() - started) * 1000.0
                 print(
                     f"[UsbAdb] returned={returned} received={received} dropped={dropped} "
                     f"frame={sequence} processing={processing_ms:.1f}ms "
-                    f"output={result.image.shape[1]}x{result.image.shape[0]}"
+                    f"pipeline={pipeline_ms:.1f}ms "
+                    f"output={result.image.shape[1]}x{result.image.shape[0]} "
+                    f"rate={returned / elapsed_seconds:.1f}fps "
+                    f"in={incoming_bytes * 8 / elapsed_seconds / 1_000_000:.1f}Mbps "
+                    f"out={outgoing_bytes * 8 / elapsed_seconds / 1_000_000:.1f}Mbps"
                 )
 
     worker_task = asyncio.create_task(worker())
@@ -100,6 +111,7 @@ async def run_session(websocket, processor, jpeg_quality: int, flip_vertical: bo
                 image = cv2.flip(image, 0)
 
             received += 1
+            incoming_bytes += len(message) - HEADER.size
             if pending_frames.full():
                 pending_frames.get_nowait()
                 dropped += 1

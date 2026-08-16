@@ -4,8 +4,8 @@ using System.Threading.Tasks;
 using NativeWebSocket;
 using PassthroughCameraSamples;
 using QuestVisionStream.Utils;
-using Unity.Collections;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
 
@@ -49,7 +49,6 @@ namespace QuestVisionStream
         private WebCamTexture _webcamTexture;
         private Material _captureMaterial;
         private RenderTexture _captureTarget;
-        private Texture2D _encodeTexture;
         private Texture2D _returnedTexture;
         private WebSocket _socket;
         private Vector2Int _effectiveStreamResolution;
@@ -57,6 +56,20 @@ namespace QuestVisionStream
         private bool _sendInFlight;
         private float _nextCaptureTime;
         private uint _frameSequence;
+        private ulong _captureTimestampMilliseconds;
+        private double _readbackRequestedAt;
+        private double _statsStartedAt;
+        private int _cameraFramesObserved;
+        private int _captureRequests;
+        private int _readbacksCompleted;
+        private int _framesSent;
+        private int _returnedFrames;
+        private double _captureRenderMilliseconds;
+        private double _readbackMilliseconds;
+        private double _questEncodeMilliseconds;
+        private double _socketSendMilliseconds;
+        private double _returnDecodeMilliseconds;
+        private double _returnArrivalAgeMilliseconds;
 
         public Vector2Int SourceResolution => _webcamTexture == null
             ? Vector2Int.zero
@@ -108,20 +121,30 @@ namespace QuestVisionStream
             EnsureCaptureBridge();
             ApplyPassthroughTexture();
             CreateCaptureTarget();
+            _statsStartedAt = Time.realtimeSinceStartupAsDouble;
             Connect();
         }
 
         private void Update()
         {
             _socket?.DispatchMessageQueue();
+            if (_webcamTexture != null && _webcamTexture.didUpdateThisFrame)
+            {
+                _cameraFramesObserved++;
+            }
             if (!IsCaptureActive || _readbackInFlight || _sendInFlight || Time.unscaledTime < _nextCaptureTime)
             {
                 return;
             }
 
             _nextCaptureTime = Time.unscaledTime + 1f / Mathf.Max(1, maximumFramesPerSecond);
+            _captureTimestampMilliseconds = CurrentUnixMilliseconds();
+            var renderStartedAt = Time.realtimeSinceStartupAsDouble;
             streamingCamera.Render();
+            _captureRenderMilliseconds += (Time.realtimeSinceStartupAsDouble - renderStartedAt) * 1000.0;
+            _captureRequests++;
             _readbackInFlight = true;
+            _readbackRequestedAt = Time.realtimeSinceStartupAsDouble;
             AsyncGPUReadback.Request(_captureTarget, 0, TextureFormat.RGBA32, HandleReadback);
         }
 
@@ -167,20 +190,33 @@ namespace QuestVisionStream
             }
 
             var pixels = request.GetData<byte>();
-            _encodeTexture.LoadRawTextureData(pixels);
-            _encodeTexture.Apply(false, false);
-            var jpeg = _encodeTexture.EncodeToJPG(jpegQuality);
+            _readbacksCompleted++;
+            _readbackMilliseconds += (Time.realtimeSinceStartupAsDouble - _readbackRequestedAt) * 1000.0;
+            var encodeStartedAt = Time.realtimeSinceStartupAsDouble;
+            var encodedJpeg = ImageConversion.EncodeNativeArrayToJPG(
+                pixels,
+                GraphicsFormat.R8G8B8A8_UNorm,
+                (uint)_effectiveStreamResolution.x,
+                (uint)_effectiveStreamResolution.y,
+                0,
+                jpegQuality);
+            var jpeg = encodedJpeg.ToArray();
+            encodedJpeg.Dispose();
+            _questEncodeMilliseconds += (Time.realtimeSinceStartupAsDouble - encodeStartedAt) * 1000.0;
             var sequence = ++_frameSequence;
-            var message = BuildFrameMessage(QuestFrameMessage, sequence, CurrentUnixMilliseconds(), jpeg);
+            var message = BuildFrameMessage(QuestFrameMessage, sequence, _captureTimestampMilliseconds, jpeg);
             SendFrame(message);
         }
 
         private async void SendFrame(byte[] message)
         {
             _sendInFlight = true;
+            var sendStartedAt = Time.realtimeSinceStartupAsDouble;
             try
             {
                 await _socket.Send(message);
+                _framesSent++;
+                _socketSendMilliseconds += (Time.realtimeSinceStartupAsDouble - sendStartedAt) * 1000.0;
             }
             catch (Exception error)
             {
@@ -200,31 +236,64 @@ namespace QuestVisionStream
             }
 
             var jpegLength = message.Length - HeaderSize;
+            var returnedCaptureTimestampMilliseconds = BitConverter.ToUInt64(message, 5);
             var jpeg = new byte[jpegLength];
             Buffer.BlockCopy(message, HeaderSize, jpeg, 0, jpegLength);
             if (_returnedTexture == null)
             {
                 _returnedTexture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             }
+            var decodeStartedAt = Time.realtimeSinceStartupAsDouble;
             if (!ImageConversion.LoadImage(_returnedTexture, jpeg, false))
             {
                 Debug.LogWarning("UsbAdbPassthroughStreamer: failed to decode returned JPEG.");
                 return;
             }
+            _returnedFrames++;
+            _returnDecodeMilliseconds += (Time.realtimeSinceStartupAsDouble - decodeStartedAt) * 1000.0;
+            _returnArrivalAgeMilliseconds += Math.Max(0, (long)CurrentUnixMilliseconds() - (long)returnedCaptureTimestampMilliseconds);
+            LogStageStatsIfReady();
 
             questVisionStreamEvents?.SetExternalRemoteTrackState("frames-active", "USB ADB returned frame active");
             questVisionStreamEvents?.NotifyExternalReturnedFrame(_returnedTexture);
         }
 
+        private void LogStageStatsIfReady()
+        {
+            if (_returnedFrames == 0 || _returnedFrames % 30 != 0)
+            {
+                return;
+            }
+
+            var elapsedSeconds = Math.Max(0.001, Time.realtimeSinceStartupAsDouble - _statsStartedAt);
+            Debug.Log(
+                $"[UsbAdbStats] sent={_framesSent} returned={_returnedFrames} " +
+                $"camera={_cameraFramesObserved / elapsedSeconds:F1}fps " +
+                $"return={_returnedFrames / elapsedSeconds:F1}fps " +
+                $"render={AverageMilliseconds(_captureRenderMilliseconds, _captureRequests):F1}ms " +
+                $"readback={AverageMilliseconds(_readbackMilliseconds, _readbacksCompleted):F1}ms " +
+                $"encode={AverageMilliseconds(_questEncodeMilliseconds, _readbacksCompleted):F1}ms " +
+                $"send={AverageMilliseconds(_socketSendMilliseconds, _framesSent):F1}ms " +
+                $"returnDecode={AverageMilliseconds(_returnDecodeMilliseconds, _returnedFrames):F1}ms " +
+                $"arrivalAge={AverageMilliseconds(_returnArrivalAgeMilliseconds, _returnedFrames):F1}ms");
+        }
+
+        private static double AverageMilliseconds(double total, int count)
+        {
+            return count == 0 ? 0.0 : total / count;
+        }
+
         private void CreateCaptureTarget()
         {
-            _captureTarget = new RenderTexture(_effectiveStreamResolution.x, _effectiveStreamResolution.y, 0, RenderTextureFormat.ARGB32)
+            // URP's RenderGraph requires a valid depth attachment for a camera
+            // target. A depthless target emitted a RenderPass error on every
+            // streamed frame on Quest, which can distort the FPS measurement.
+            _captureTarget = new RenderTexture(_effectiveStreamResolution.x, _effectiveStreamResolution.y, 16, RenderTextureFormat.ARGB32)
             {
                 name = "UsbAdbPassthroughCapture",
                 filterMode = FilterMode.Bilinear,
             };
             _captureTarget.Create();
-            _encodeTexture = new Texture2D(_effectiveStreamResolution.x, _effectiveStreamResolution.y, TextureFormat.RGBA32, false);
             streamingCamera.targetTexture = _captureTarget;
         }
 
@@ -341,7 +410,6 @@ namespace QuestVisionStream
             }
             if (_captureMaterial != null) Destroy(_captureMaterial);
             if (_captureTarget != null) Destroy(_captureTarget);
-            if (_encodeTexture != null) Destroy(_encodeTexture);
             if (_returnedTexture != null) Destroy(_returnedTexture);
         }
     }

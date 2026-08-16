@@ -2193,9 +2193,9 @@ MonoBehaviour:
   localPreviewRawImage: {fileID: 0}
   questVisionStreamEvents: {fileID: 0}
   deviceWebSocketUrl: ws://127.0.0.1:8765
-  streamResolution: {x: 640, y: 360}
+  streamResolution: {x: 1120, y: 1120}
   preservePassthroughAspect: 1
-  jpegQuality: 85
+  jpegQuality: 95
   maximumFramesPerSecond: 15
   passthroughStartupTimeoutSeconds: 15
   streamingCamera: {fileID: 0}
