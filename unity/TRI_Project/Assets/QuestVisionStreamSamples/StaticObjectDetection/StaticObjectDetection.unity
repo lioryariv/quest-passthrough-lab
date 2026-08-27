@@ -1916,8 +1916,8 @@ MonoBehaviour:
   fallbackDepthMeters: 2
   flatCurvedCylinderRadiusMeters: 1000
   flatCurvedVerticalRadiusMeters: 1000
-  flatCurvedHorizontalOverfill: 2
-  flatCurvedVerticalOverfill: 2
+  flatCurvedHorizontalOverfill: 2.1
+  flatCurvedVerticalOverfill: 2.1
   cameraCorrectPlaneDistanceMeters: 1.5
   cameraPlaneHorizontalOverfill: 1
   cameraPlaneVerticalOverfill: 1
@@ -2194,7 +2194,7 @@ MonoBehaviour:
   localPreviewRawImage: {fileID: 0}
   questVisionStreamEvents: {fileID: 0}
   deviceWebSocketUrl: ws://127.0.0.1:8765
-  streamResolution: {x: 768, y: 768}
+  streamResolution: {x: 1024, y: 1024}
   preservePassthroughAspect: 1
   jpegQuality: 95
   maximumFramesPerSecond: 15
