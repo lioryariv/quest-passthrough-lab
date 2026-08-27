@@ -1916,8 +1916,8 @@ MonoBehaviour:
   fallbackDepthMeters: 2
   flatCurvedCylinderRadiusMeters: 1000
   flatCurvedVerticalRadiusMeters: 1000
-  flatCurvedHorizontalOverfill: 1.85
-  flatCurvedVerticalOverfill: 1.9
+  flatCurvedHorizontalOverfill: 2
+  flatCurvedVerticalOverfill: 2
   cameraCorrectPlaneDistanceMeters: 1.5
   cameraPlaneHorizontalOverfill: 1
   cameraPlaneVerticalOverfill: 1
