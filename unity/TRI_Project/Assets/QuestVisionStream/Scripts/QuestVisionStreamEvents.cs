@@ -55,7 +55,8 @@ namespace QuestVisionStream
         [SerializeField] private bool allowQuestComparisonToggle = true;
         [SerializeField] private float returnedFrameDistanceMeters = 1.05f;
         [SerializeField] private float returnedFrameWidthMeters = 1.2f;
-        [SerializeField] private float returnedFrameVerticalOffsetMeters = -0.12f;
+        [Tooltip("Vertical offset of the head-locked returned-frame panel. Zero centers it on the headset's forward direction.")]
+        [SerializeField] private float returnedFrameVerticalOffsetMeters = 0f;
         [Range(0.05f, 1f)][SerializeField] private float returnedFrameOpacity = 1f;
         [SerializeField] private bool flipReturnedFrameVertically = false;
         [Tooltip("Hide a newly allocated external WebRTC texture briefly while Unity.WebRTC initializes it.")]

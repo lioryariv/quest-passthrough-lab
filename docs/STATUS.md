@@ -1,6 +1,6 @@
 # Quest Passthrough Lab: Current Status
 
-**Last verified against the repository:** 2026-08-15  
+**Last verified against the repository:** 2026-08-26  
 **Supported runtime:** Decart-style Unity WebRTC sender  
 **Primary test scene:** `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 
@@ -83,10 +83,19 @@ and end-to-end-latency comparison on lab hardware.
 - Returned video reaches Unity and can be displayed in multiple modes.
 - Runtime processor-control messages and returned-video readiness are exposed
   to the Unity overlay.
+- The wired JPEG baseline is stable at `768x768`, JPEG quality `95`, target
+  `15 FPS`: a recent identity run returned all frames at about `13.8–13.9 FPS`
+  and `17 Mbps` in each direction. The next investigation is calibrated
+  return-frame reconstruction, not transport throughput.
 
 ## What is not proven yet
 
 - Returned view quality is not equivalent to native passthrough.
+- A returned RGB frame has a smaller/different physical-camera view than the
+  headset display and is mono, so edge coverage, stereo, and motion parallax
+  remain open reconstruction problems. The curved-return mode now begins as a
+  calibrated bend of the camera-correct plane; coverage expansion is an
+  explicit, measurable tradeoff rather than a hidden default.
 - The current research loop is effectively mono for returned RGB video; stereo
   capture/rendering exists experimentally but is not a validated end-to-end
   result.

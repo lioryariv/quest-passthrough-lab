@@ -178,7 +178,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 555725d48e9051a4bb6b8d45178c2fdd, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: 
   projectionSurfaceType: 0
   overlayType: 1
@@ -1914,15 +1914,16 @@ MonoBehaviour:
   gridColumns: 40
   gridRows: 28
   fallbackDepthMeters: 2
-  flatCurvedCylinderRadiusMeters: 1.15
-  flatCurvedHorizontalOverfill: 1.65
-  flatCurvedVerticalOverfill: 1.8
+  flatCurvedCylinderRadiusMeters: 1000
+  flatCurvedVerticalRadiusMeters: 1000
+  flatCurvedHorizontalOverfill: 1.85
+  flatCurvedVerticalOverfill: 1.9
   cameraCorrectPlaneDistanceMeters: 1.5
-  cameraPlaneHorizontalOverfill: 1.5
-  cameraPlaneVerticalOverfill: 1.5
+  cameraPlaneHorizontalOverfill: 1
+  cameraPlaneVerticalOverfill: 1
   cameraCurvedCylinderRadiusMeters: 5
-  cameraCurvedHorizontalOverfill: 1.5
-  cameraCurvedVerticalOverfill: 1.7
+  cameraCurvedHorizontalOverfill: 1
+  cameraCurvedVerticalOverfill: 1
   forceOpaqueCurvedReplacement: 1
   fullViewShellRadiusMeters: 1.15
   fullViewFovScale: 1.55
@@ -2187,7 +2188,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7f78e41b817542009a2b3419aa846d47, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuestVisionStream.UsbAdbPassthroughStreamer
   passthroughCameraManager: {fileID: 0}
   localPreviewRawImage: {fileID: 0}

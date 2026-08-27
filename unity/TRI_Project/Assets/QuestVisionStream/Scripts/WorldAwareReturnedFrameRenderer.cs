@@ -40,9 +40,14 @@ namespace QuestVisionStream
         [SerializeField] private int gridColumns = 20;
         [SerializeField] private int gridRows = 14;
         [SerializeField] private float fallbackDepthMeters = 2.0f;
+        [Tooltip("Radius used to bend the flat returned-frame panel. This preserves the flat panel's center distance and width.")]
         [SerializeField] private float flatCurvedCylinderRadiusMeters = 1.15f;
-        [SerializeField] private float flatCurvedHorizontalOverfill = 1.35f;
-        [SerializeField] private float flatCurvedVerticalOverfill = 1.1f;
+        [Tooltip("Vertical radius for the doubly-curved flat return panel. Use a very large value (for example 1000) for an effectively flat top/bottom.")]
+        [SerializeField] private float flatCurvedVerticalRadiusMeters = 1000f;
+        [Tooltip("Keep at 1.0 to bend the flat return view without enlarging its horizontal FOV.")]
+        [SerializeField] private float flatCurvedHorizontalOverfill = 1.0f;
+        [Tooltip("Keep at 1.0 to bend the flat return view without enlarging its vertical FOV.")]
+        [SerializeField] private float flatCurvedVerticalOverfill = 1.0f;
         [SerializeField] private float cameraCorrectPlaneDistanceMeters = 1.0f;
         [HideInInspector]
         [FormerlySerializedAs("cameraPlaneHorizontalFovScale")]
@@ -50,11 +55,14 @@ namespace QuestVisionStream
         [HideInInspector]
         [FormerlySerializedAs("cameraPlaneVerticalFovScale")]
         [SerializeField] private float cameraPlaneVerticalOverfill = 1.0f;
+        [Tooltip("Radius of the calibrated image plane after it is bent into a cylinder. Larger values approach the calibrated flat plane.")]
         [SerializeField] private float cameraCurvedCylinderRadiusMeters = 0.7f;
         [FormerlySerializedAs("cameraCurvedHorizontalFovScale")]
-        [SerializeField] private float cameraCurvedHorizontalOverfill = 1.35f;
+        [Tooltip("Keep at 1.0 for a calibrated bend of the camera-correct plane. Values above 1.0 deliberately expand the surface coverage and therefore change the apparent FOV.")]
+        [SerializeField] private float cameraCurvedHorizontalOverfill = 1.0f;
         [FormerlySerializedAs("cameraCurvedVerticalFovScale")]
-        [SerializeField] private float cameraCurvedVerticalOverfill = 1.1f;
+        [Tooltip("Keep at 1.0 for a calibrated bend of the camera-correct plane. Values above 1.0 deliberately expand the surface coverage and therefore change the apparent FOV.")]
+        [SerializeField] private float cameraCurvedVerticalOverfill = 1.0f;
         [SerializeField] private bool forceOpaqueCurvedReplacement = true;
         [SerializeField] private float fullViewShellRadiusMeters = 0.85f;
         [SerializeField] private float fullViewFovScale = 1.55f;
@@ -682,9 +690,11 @@ namespace QuestVisionStream
             float horizontalOverfill,
             float verticalOverfill)
         {
-            // Input: a point on an imaginary flat image plane at z=tangentDistance.
+            // Input: a point on the calibrated flat image plane at z=tangentDistance.
             // Output: the corresponding point on a cylinder touching that plane
-            // at its center. The texture UV stays the same; only 3D position bends.
+            // at its center. At 1.0 overfill the texture UV stays the same and
+            // only position bends. Larger values are an intentional, uncalibrated
+            // coverage guard band that changes the apparent FOV.
             var safeRadius = Mathf.Max(0.2f, radius);
             var tangentDistance = Mathf.Max(0.1f, tangentDistanceMeters);
             var stretchedX = cameraPlanePoint.x * Mathf.Max(0.5f, horizontalOverfill);
@@ -865,6 +875,10 @@ namespace QuestVisionStream
         {
             // UI-like presentation: this follows the head and is deliberately
             // not aligned to the physical passthrough camera or room geometry.
+            // At 1.0 H/V overfill it is exactly the flat returned-frame panel
+            // bent around a horizontal cylinder, with the same center distance
+            // and extent. A finite vertical radius adds independent top/bottom
+            // curvature, turning the surface into a doubly-curved panel.
             var headAnchor = FindHeadAnchor();
             if (headAnchor == null)
             {
@@ -891,8 +905,9 @@ namespace QuestVisionStream
                 : 1.05f;
             var verticalOffsetMeters = questVisionStreamEvents != null
                 ? questVisionStreamEvents.ReturnedFrameVerticalOffsetMeters
-                : -0.12f;
-            var radius = Mathf.Max(0.2f, flatCurvedCylinderRadiusMeters);
+                : 0f;
+            var horizontalRadius = Mathf.Max(0.2f, flatCurvedCylinderRadiusMeters);
+            var verticalRadius = Mathf.Max(0.2f, flatCurvedVerticalRadiusMeters);
 
             _surfaceObject.transform.position = headAnchor.position + headAnchor.up * verticalOffsetMeters;
             _surfaceObject.transform.rotation = headAnchor.rotation;
@@ -909,10 +924,15 @@ namespace QuestVisionStream
                     var v = row / (float)rows;
                     var x = (u - 0.5f) * widthMeters;
                     var y = (0.5f - v) * heightMeters;
-                    var horizontalAngle = (x * Mathf.Max(0.5f, flatCurvedHorizontalOverfill)) / radius;
-                    var curvedX = Mathf.Sin(horizontalAngle) * radius;
-                    var curvedZ = distanceMeters + (Mathf.Cos(horizontalAngle) - 1f) * radius;
-                    var curvedY = y * Mathf.Max(0.5f, flatCurvedVerticalOverfill);
+                    var stretchedX = x * Mathf.Max(0.5f, flatCurvedHorizontalOverfill);
+                    var stretchedY = y * Mathf.Max(0.5f, flatCurvedVerticalOverfill);
+                    var horizontalAngle = stretchedX / horizontalRadius;
+                    var verticalAngle = stretchedY / verticalRadius;
+                    var curvedX = Mathf.Sin(horizontalAngle) * horizontalRadius;
+                    var curvedY = Mathf.Sin(verticalAngle) * verticalRadius;
+                    var curvedZ = distanceMeters
+                        + (Mathf.Cos(horizontalAngle) - 1f) * horizontalRadius
+                        + (Mathf.Cos(verticalAngle) - 1f) * verticalRadius;
 
                     _vertices[vertexIndex] = new Vector3(curvedX, curvedY, curvedZ);
                     _lastVertexHitFlags[vertexIndex] = false;
