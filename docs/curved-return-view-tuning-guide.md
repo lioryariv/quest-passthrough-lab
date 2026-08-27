@@ -26,23 +26,29 @@ Compare (1) and (2) first. At the calibrated setting, curvature changes only
 the 3D surface shape; it should not deliberately zoom, widen, or move the flat
 panel's center.
 
-## Current calibrated curved preset
+## Current empirical curved preset
 
 For **flat curved wrap**, `StaticObjectDetection.unity` uses:
 
 - flat-panel distance/width/vertical offset inherited from `return view (flat)`:
   `1.05 m`, `1.2 m`, `0 m` (centered vertically)
-- `flatCurvedCylinderRadiusMeters` controls left/right curvature.
-- `flatCurvedVerticalRadiusMeters` controls top/bottom curvature. Use `1000`
-  for an effectively flat vertical surface.
+- `flatCurvedCylinderRadiusMeters = 5` controls the retained gentle left/right
+  curvature.
+- `flatCurvedVerticalRadiusMeters = 5` controls the retained gentle top/bottom
+  curvature. Use `1000` for an effectively flat vertical surface.
 - `flatCurvedHorizontalOverfill` and `flatCurvedVerticalOverfill` control
-  horizontal and vertical coverage, respectively.
+  horizontal and vertical coverage. Both are currently `2.1`.
 
 Both arcs touch the same flat panel at its center. It is therefore a
 doubly-curved bend of the baseline rather than a different screen placement.
 
-The later physical-camera curved mode also now uses a separate conservative
-calibrated preset: 1.5 m tangent distance, 5 m radius, and 1.0 H/V overfill.
+The flat-curved preset is empirical rather than calibrated: `2.1` overfill was
+selected to cover the display, but it necessarily introduces zoom/stretch.
+The gentle 5 m horizontal and vertical radii add a subtle wrap to close
+remaining peripheral gaps without the stronger distortion of a tight radius.
+
+The later physical-camera curved mode uses a separate conservative calibrated
+preset: 1.5 m tangent distance, 5 m radius, and 1.0 H/V overfill.
 
 ## Why the old curved view looked wrong
 
@@ -61,7 +67,7 @@ For the flat-curved panel they are expected because it is intentionally only a
 panel; for the physical-camera modes they can also result from the mono camera
 FOV differing from the headset display FOV. Geometry cannot manufacture pixels.
 
-Use this decision order:
+For a new calibration experiment, use this decision order:
 
 1. Keep H/V overfill at `1.0` and compare the flat and flat-curved-wrap modes.
 2. If a tiny seam is distracting, test a small guard band such as `1.03` in one
@@ -74,10 +80,10 @@ Use this decision order:
 ## Curvature tuning after calibration
 
 Only after the flat/curved comparison is documented, lower the appropriate
-cylinder radius to add more curvature. For the flat-curved wrap:
+cylinder radius to add more curvature. Reference points are:
 
-- `1.15 m`: current visible curve, with the same baseline extent.
-- `1.5–2 m`: gentler curve.
+- `5 m`: retained subtle horizontal/vertical curve.
+- `1.5–2 m`: noticeably stronger curve than the retained 5 m preset.
 - `< 1 m`: aggressive wrap; validate comfort and edge behavior carefully.
 
 Keep the flat-panel distance/width unchanged while testing radius. Change one

@@ -1,5 +1,14 @@
 # PI Objectives Tracker
 
+> **Outcome update, 2026-08-27:** The stereo, depth, and camera-intrinsics
+> experiments proposed in this tracker were subsequently attempted. None
+> justified replacing the mono wired JPEG baseline in its tested form. The
+> H.264 rewrite was also deferred after the Mac live-decode path failed to
+> provide a complete low-latency loop. Read
+> `attempted-approaches-and-lessons.md` for the current conclusions. Remaining
+> future-looking stereo/depth sections below are preserved as the original
+> experiment plan, not current recommendations.
+
 > Current transport note (2026-07-19): the legacy `PCAVideoStreamer` path was
 > removed. The active mono transport is `DecartStylePassthroughStreamer`.
 
@@ -20,9 +29,9 @@ Build and evaluate an "intercepted mode" where Quest passthrough frames go:
 3. back to headset
 4. displayed as close as possible to "direct mode"
 
-## Current Technical Decision
+## Historical Technical Decision
 
-The next high-value target is **stereo intercepted mode**, not more attempts to
+At the time of this plan, the next high-value target was **stereo intercepted mode**, not more attempts to
 inject pixels into Meta's native passthrough compositor.
 
 Meta's public Passthrough Camera API exposes left and right forward-facing RGB

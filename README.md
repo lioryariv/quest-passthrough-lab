@@ -7,8 +7,10 @@ Working Quest 3 passthrough-camera -> laptop processing prototype.
 For the current working system, read these in order:
 
 1. `docs/STATUS.md` — what is supported and what remains unproven.
-2. `docs/tri-questvisionstream-runbook.md` — the current operator test.
-3. `docs/project-code-learning-guide.md` — how the active path is wired.
+2. `docs/attempted-approaches-and-lessons.md` — negative results and retained
+   reconstruction lessons.
+3. `docs/tri-questvisionstream-runbook.md` — the current operator test.
+4. `docs/project-code-learning-guide.md` — how the active path is wired.
 
 For first-time Unity or headset setup, use the historical guide:
 

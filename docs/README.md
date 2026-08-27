@@ -6,6 +6,9 @@ Repo-specific setup notes, current status, and experiment history live here.
 
 - `STATUS.md` — current architecture, verified capabilities, open questions,
   and preserved obstacles.
+- `attempted-approaches-and-lessons.md` — H.264, depth, stereo/PCA,
+  intrinsics, warp, and overfill experiments that should not be repeated
+  without a new technical premise.
 - `tri-questvisionstream-runbook.md` — shortest repeatable operator test.
 - `project-code-learning-guide.md` — guided tour of the active code path.
 

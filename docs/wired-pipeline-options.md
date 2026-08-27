@@ -85,7 +85,12 @@ in reverse only for a limited-resolution return image.
 - Decision gate: continue only if raw YUV materially reduces arrival age without
   a transfer backlog.
 
-### Plan 3 — Hardware video codec over ADB (recommended rewrite)
+### Plan 3 — Hardware video codec over ADB (tested and deferred)
+
+The later H.264 spike proved fast Quest hardware encoding and valid USB
+transport, but the Mac FFmpeg/VideoToolbox live path did not provide a complete
+low-latency decode/process/return loop. Do not treat this as the current
+recommendation; see `attempted-approaches-and-lessons.md`.
 
 Write a native Android plugin that uses `MediaCodec` hardware encode/decode.
 

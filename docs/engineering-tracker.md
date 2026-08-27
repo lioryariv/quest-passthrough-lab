@@ -2,6 +2,12 @@
 
 Durable engineering log for implementation attempts, dead ends, and long-term fixes.
 
+> **Current decision, 2026-08-27:** H.264 live decode, environment-depth
+> reconstruction, stereo/PCA streaming, and intrinsics-only reconstruction
+> have now been tested and deferred or rejected in their tested forms. Read
+> `attempted-approaches-and-lessons.md` before acting on older TODOs below;
+> those TODOs are retained as historical planning context.
+
 Use this file to avoid repeating loops. If we try something significant, it should get one short entry here with:
 
 - what we changed
@@ -101,22 +107,18 @@ pixelation. Resolution, codec bitrate, and return-display sampling are more
 likely quality limits; the conversion chain is mainly a latency and CPU-cost
 concern.
 
-### TODO: Depth-warp return validation
+### Closed experiment: Depth-warp return validation
 
-**Status:** separate experimental view added; not yet validated.
+**Status:** tested and rejected for the primary viewer. Coarse environment
+raycasts produced unstable geometry and did not outperform the curved-plane
+baseline. See `attempted-approaches-and-lessons.md`.
 
 `depth-warped return` moves a coarse mesh toward environment-raycast hits. It
 does not use a synchronized per-pixel depth map and still displays one returned
 RGB texture to both eyes.
 
-1. Test with scene permission and a scanned room; record `Depth hits` from the
-   status overlay.
-2. Compare camera-curved vs depth-warped return while moving near a desk edge or
-   other nearby object.
-3. Measure the impact of grid size and rebuild cadence before raising either
-   setting; more vertices mean more environment raycasts.
-4. Keep camera-curved as the stable calibrated display baseline unless depth
-   warp shows a repeatable visual benefit without stutter.
+The former validation checklist is closed. Reopen it only if synchronized,
+dense per-frame depth replaces the current coarse raycast input.
 
 ## Retired baseline: July 9 Android-plugin path
 
@@ -143,7 +145,7 @@ Why this baseline exists:
 - `960x540` has repeatedly increased lag and caused resolution drift / instability
 - `flat return view` is the cleanest benchmark for image quality before reprojection
 
-## Immediate next priorities
+## Historical next priorities (superseded 2026-08-27)
 
 Now that the connection path is working again, the next work should not be:
 
@@ -151,7 +153,8 @@ Now that the connection path is working again, the next work should not be:
 - repeated ngrok / stale-build debugging
 - repeated world-aware tuning without a clearer project decision
 
-The next work should be:
+These were the next steps before the later USB, H.264, PCA, stereo, depth, and
+intrinsics experiments. They are retained as history, not current guidance:
 
 1. keep this baseline documented and reproducible
 2. decide whether to stay on the current Quest-heavy returned-view pipeline or pivot toward a more PC-heavy architecture
@@ -160,7 +163,7 @@ The next work should be:
    - stereo / two-view availability
    - camera-correct per-eye reprojection experiments
 
-## Architecture decision framing
+## Historical architecture decision framing
 
 Right now we have a working "intercepted mode" baseline, but not a direct-mode match.
 
@@ -169,7 +172,7 @@ That means the next architecture question is:
 - do we keep pushing this current pipeline for incremental quality gains,
 - or do we treat it mainly as the transport/capture baseline and shift effort toward stereo + depth + camera-correct reprojection?
 
-Current recommendation:
+Historical recommendation (now superseded):
 
 - keep the current pipeline as the reproducible baseline
 - stop spending large chunks of time on blind image-quality tweaking for now
@@ -485,11 +488,14 @@ Status:
 
 ## Open issues
 
+> Historical list. Stereo and depth were subsequently tested; see
+> `attempted-approaches-and-lessons.md` for their disposition.
+
 - We still need a trustworthy answer on whether the returned WebRTC frames can be exposed to Unity through a GPU-backed texture bridge.
 - We still need one clean decoder-texture diagnostic run after the Android plugin stale-build issue is fully cleared.
 - We still need to answer stereo availability and depth availability separately from image-quality tuning.
 
-## Next recommended steps
+## Historical next recommended steps
 
 1. Fresh Unity Android rebuild after plugin cleanup.
 2. Clean flat return test with:

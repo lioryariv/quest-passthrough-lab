@@ -1,6 +1,6 @@
 # Quest Passthrough Lab: Current Status
 
-**Last verified against the repository:** 2026-08-26  
+**Last verified against the repository:** 2026-08-27
 **Supported runtime:** Decart-style Unity WebRTC sender  
 **Primary test scene:** `Assets/QuestVisionStreamSamples/StaticObjectDetection/StaticObjectDetection.unity`
 
@@ -96,25 +96,23 @@ and end-to-end-latency comparison on lab hardware.
   remain open reconstruction problems. The curved-return mode now begins as a
   calibrated bend of the camera-correct plane; coverage expansion is an
   explicit, measurable tradeoff rather than a hidden default.
-- The current research loop is effectively mono for returned RGB video; stereo
-  capture/rendering exists experimentally but is not a validated end-to-end
-  result.
-- Depth-warped rendering uses coarse raycast-driven geometry, not a synchronized
-  per-pixel depth map.
+- The current research loop intentionally remains mono. Local PCA stereo looked
+  smooth and a brief paired identity return looked reasonable, but no clear
+  benefit justified doubling transport and eventual full-frame diffusion work.
+- Depth-warped rendering used coarse raycast-driven geometry rather than a
+  synchronized per-pixel depth map and produced unstable artifacts. It is not
+  part of the primary viewer.
 - A stable, low-latency diffusion backend is not yet a normal local runtime.
 - The setup still depends on manually refreshing an ephemeral signaling URL.
 
 ## Current research direction
 
-Keep the current loop as the reproducible capture/transport baseline. The next
-high-value questions are:
-
-1. Can both eye views be captured and returned reliably?
-2. What depth data is actually available and useful for reprojection?
-3. Does calibrated reprojection materially improve the intercepted view?
-4. If not, is the mono intercepted architecture still worth extending?
-
-Do not treat more blind codec or curvature tuning as the primary next step.
+Keep the mono JPEG loop as the reproducible capture/transport baseline. H.264,
+environment-depth reconstruction, stereo/PCA, and intrinsics-only projection
+were explored and are deferred or rejected in their tested forms. Focus next
+on the full-frame processing/diffusion objective and measure it against this
+stable baseline. See `attempted-approaches-and-lessons.md` before reopening an
+architecture experiment.
 
 ## Planned dependency review
 
@@ -143,6 +141,8 @@ These belong in the engineering history, not in the operator runbook.
 ## Documentation map
 
 - `README.md` — project entry point and doc map
+- `attempted-approaches-and-lessons.md` — negative results, deferred branches,
+  and retained reconstruction lessons
 - `docs/tri-questvisionstream-runbook.md` — current five-minute operator test
 - `docs/STATUS.md` — current architecture, verified state, and open questions
 - `docs/engineering-tracker.md` — implementation attempts, decisions, and
