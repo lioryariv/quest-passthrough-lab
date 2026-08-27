@@ -1914,8 +1914,8 @@ MonoBehaviour:
   gridColumns: 40
   gridRows: 28
   fallbackDepthMeters: 2
-  flatCurvedCylinderRadiusMeters: 1000
-  flatCurvedVerticalRadiusMeters: 1000
+  flatCurvedCylinderRadiusMeters: 5
+  flatCurvedVerticalRadiusMeters: 5
   flatCurvedHorizontalOverfill: 2.1
   flatCurvedVerticalOverfill: 2.1
   cameraCorrectPlaneDistanceMeters: 1.5
