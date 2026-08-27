@@ -30,8 +30,8 @@ available for a controlled raw-image and latency test.
 1. In `StaticObjectDetection.unity`, select `DecartPassthroughStreamer`.
 2. Disable `DecartStylePassthroughStreamer`.
 3. Add `UsbAdbPassthroughStreamer` to the same GameObject.
-4. Leave its endpoint as `ws://127.0.0.1:8765`. The scene's current quality
-   test is `960x960`, `15 FPS`, JPEG quality `95`.
+4. Leave its endpoint as `ws://127.0.0.1:8765`. The scene's current controlled
+   JPEG test is `768x768`, `15 FPS`, JPEG quality `95`.
 
 To return to Wi-Fi, disable `UsbAdbPassthroughStreamer` and re-enable
 `DecartStylePassthroughStreamer`. Do not enable both senders together.
@@ -83,9 +83,9 @@ method to find the highest comfortable FPS.
 | Rung | Stream size | JPEG quality | FPS | Purpose |
 | --- | --- | --- | --- | --- |
 | Baseline | 360x360 | 85 | 15 | Previous successful wired baseline |
-| Quality 1 | 960x960 | 95 | 15 | Current test: improve visible detail while retaining realtime cadence |
-| Quality 2 | 1280x1280 | 95 | 15 | High endpoint for the resolution search |
-| Fallback midpoint | 1120x1120 | 95 | 15 | Use only if Quality 2 fails |
+| JPEG diffusion baseline | 768x768 | 95 | 15 | Current test: reduce Quest JPEG/readback load while retaining a useful full frame |
+| Quality 1 | 960x960 | 95 | 15 | Prior sharpness baseline; measured below 15 FPS |
+| Quality 2 | 1120x1120 | 95 | 15 | Prior high-quality test; measured below 15 FPS |
 | Quality 3 | stable resolution | 95 | 20 then 30 | FPS search after resolution is fixed |
 
 Advance only when `dropped` stays near zero and returned motion remains
@@ -112,8 +112,9 @@ headset.
   `480 Mbps` USB link. The immediate limit is therefore upstream Quest capture
   / JPEG work or host return encoding, not raw USB capacity. Server logs now
   include `pipeline` time to distinguish host work from the Quest-side limit.
-- **Next test:** `1120x1120`, target `15 FPS`, JPEG quality `95`. This is the
-  midpoint resolution test between the proven quality settings.
+- **Next test:** `768x768`, target `15 FPS`, JPEG quality `95`. This changes
+  only resolution from the earlier tests and is the current JPEG/diffusion
+  baseline candidate.
 
 ## Limits of this first implementation
 
