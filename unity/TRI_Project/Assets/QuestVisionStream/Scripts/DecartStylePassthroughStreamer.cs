@@ -1,3 +1,15 @@
+// Wi-Fi/WebRTC sender.
+//
+// The real implementation calls WebRTCConnection accessors (SetCustomWebSocketUrl,
+// SetVideoResolution, SetEncodingProfile, SetStreamingCamera, SetVideoReceiver,
+// SetAutoStartVideoTransmission, RemoteVideoFrameReceived) that were hand-added to a local
+// SimpleWebRTC checkout and never committed, so it cannot compile against the published
+// package. Define DECART_WEBRTC once those package edits are restored.
+//
+// The wired USB transport does not need this class, but QuestVisionStreamEvents' overlay and
+// UsbAdbPassthroughStreamer's duplicate-sender guard both reference the type. The #else stub
+// keeps ActiveInstance null so every one of those call sites falls through to the USB sender.
+#if DECART_WEBRTC
 using System.Collections;
 using PassthroughCameraSamples;
 using QuestVisionStream.Utils;
@@ -382,3 +394,21 @@ namespace QuestVisionStream
         }
     }
 }
+#else
+using UnityEngine;
+
+namespace QuestVisionStream
+{
+    public class DecartStylePassthroughStreamer : MonoBehaviour
+    {
+        public static DecartStylePassthroughStreamer ActiveInstance => null;
+
+        public Vector2Int SourceResolution => Vector2Int.zero;
+        public Vector2Int EffectiveStreamResolution => Vector2Int.zero;
+        public ulong MinimumBitrateBps => 0;
+        public ulong MaximumBitrateBps => 0;
+        public uint MaximumFramerate => 0;
+        public bool IsCaptureActive => false;
+    }
+}
+#endif
