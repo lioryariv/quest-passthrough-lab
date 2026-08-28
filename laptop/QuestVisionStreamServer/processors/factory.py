@@ -3,8 +3,23 @@ from .detector_adapter import DetectorAdapter
 from .edge_processor import EdgeProcessor
 from .identity_processor import IdentityProcessor
 
+AVAILABLE_PROCESSORS = (
+    "identity",
+    "edge",
+    "yolo",
+    "florence2",
+    "owl2",
+    "grounding_dino",
+    "body",
+    "diffusion",
+)
 
-def create_processor(name: str) -> FrameProcessor | None:
+
+def list_available_processors() -> list[str]:
+    return list(AVAILABLE_PROCESSORS)
+
+
+def create_processor(name: str, **kwargs) -> FrameProcessor | None:
     name = (name or "").lower().strip()
 
     if name in ("identity", "passthrough", "noop", "none"):
@@ -33,5 +48,8 @@ def create_processor(name: str) -> FrameProcessor | None:
         from detectors.body_tracker import track_body
         return DetectorAdapter("body", track_body)
 
-    return None
+    if name == "diffusion":
+        from .diffusion_processor import DiffusionProcessor
+        return DiffusionProcessor(**kwargs)
 
+    return None

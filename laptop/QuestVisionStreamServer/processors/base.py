@@ -14,7 +14,10 @@ class ProcessorResult:
 
 class FrameProcessor:
     name = "base"
+    # Heavy processors run through VideoProcessor's bounded latest-frame worker.
+    # Lightweight OpenCV processors keep the existing synchronous path.
+    is_heavy = False
+    min_process_interval_seconds = 0.0
 
     def process(self, img: np.ndarray, frame=None, frame_index: int = 0) -> ProcessorResult:
         raise NotImplementedError
-

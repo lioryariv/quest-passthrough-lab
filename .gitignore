@@ -21,10 +21,6 @@ __pycache__/
 *.pyc
 .venv/
 
-# Local external references
-external/Unity-PassthroughCameraApiSamples/
-external/Unity-QuestVisionStream/
-
 # Local archives
 backups/
 

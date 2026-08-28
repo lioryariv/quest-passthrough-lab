@@ -1,9 +1,12 @@
 # Laptop service
 
-Place the MacBook-side receiver and processing code here.
+The active laptop service is `QuestVisionStreamServer/`.
 
-Planned responsibility:
-- receive live frames from the headset
-- run deterministic CV baselines first
-- return processed frames or overlays
-- log latency and dropped-frame stats
+Start with the repo-level runbook:
+
+- `../docs/STATUS.md` — current architecture and limitations
+- `../docs/tri-questvisionstream-runbook.md` — five-minute test
+- `QuestVisionStreamServer/server.py` — server entry point
+
+The server receives the Quest WebRTC video track, runs the selected processor,
+and returns a WebRTC video track and/or detection metadata.

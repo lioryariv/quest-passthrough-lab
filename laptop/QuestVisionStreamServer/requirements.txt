@@ -6,6 +6,9 @@ inference-sdk
 mediapipe
 ultralytics
 accelerate
+diffusers
+safetensors
+Pillow
 
 # florence
 torch

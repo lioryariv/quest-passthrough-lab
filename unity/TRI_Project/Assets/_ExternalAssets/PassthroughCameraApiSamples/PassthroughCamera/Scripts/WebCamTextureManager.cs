@@ -109,8 +109,8 @@ namespace PassthroughCameraSamples
                         WebCamTexture webCamTexture;
                         if (RequestedResolution == Vector2Int.zero)
                         {
-                            var largestResolution = PassthroughCameraUtils.GetOutputSizes(Eye).OrderBy(static size => size.x * size.y).Last();
-                            webCamTexture = new WebCamTexture(deviceName, largestResolution.x, largestResolution.y);
+                            var intrinsicsResolution = PassthroughCameraUtils.GetCameraIntrinsics(Eye).Resolution;
+                            webCamTexture = new WebCamTexture(deviceName, intrinsicsResolution.x, intrinsicsResolution.y);
                         }
                         else
                         {

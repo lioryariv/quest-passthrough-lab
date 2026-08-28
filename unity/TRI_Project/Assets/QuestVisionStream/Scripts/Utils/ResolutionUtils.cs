@@ -4,10 +4,10 @@ namespace QuestVisionStream.Utils
 {
     public static class ResolutionUtils
     {
-        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 640, int maxHeight = 480)
+        public static Vector2Int ComputeStreamResolution(int sourceWidth, int sourceHeight, int maxWidth = 0, int maxHeight = 0)
         {
-            var width = Mathf.Min(maxWidth, sourceWidth);
-            var height = Mathf.Min(maxHeight, sourceHeight);
+            var width = maxWidth > 0 ? Mathf.Min(maxWidth, sourceWidth) : sourceWidth;
+            var height = maxHeight > 0 ? Mathf.Min(maxHeight, sourceHeight) : sourceHeight;
 
             var aspect = sourceHeight > 0 ? (float)sourceWidth / sourceHeight : 1f;
             if (height > 0 && width / (float)height > aspect)
@@ -18,9 +18,14 @@ namespace QuestVisionStream.Utils
             {
                 height = Mathf.RoundToInt(width / aspect);
             }
-            return new Vector2Int(Mathf.Max(1, width), Mathf.Max(1, height));
+            // Video encoders commonly require even-sized YUV planes. Keeping this
+            // invariant here prevents a one-pixel rounding error from breaking capture.
+            return new Vector2Int(ToEvenAtLeastTwo(width), ToEvenAtLeastTwo(height));
+        }
+
+        private static int ToEvenAtLeastTwo(int value)
+        {
+            return Mathf.Max(2, value & ~1);
         }
     }
 }
-
-

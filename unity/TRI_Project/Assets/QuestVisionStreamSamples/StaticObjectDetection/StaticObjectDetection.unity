@@ -1457,11 +1457,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1748868316715821956, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: requestedResolution.x
-      value: 800
+      value: 1280
       objectReference: {fileID: 0}
     - target: {fileID: 1748868316715821956, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: requestedResolution.y
-      value: 600
+      value: 960
       objectReference: {fileID: 0}
     - target: {fileID: 7047676844597515174, guid: abfaad578d05e4a09838223134c41c46, type: 3}
       propertyPath: m_LocalPosition.x
@@ -1680,7 +1680,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _monoscopic: 0
   _sharpenType: 0
-  _enableDynamicResolution: 0
+  _disableRecording: 0
+  _enableDynamicResolution: 1
   minDynamicResolutionScale: 1
   maxDynamicResolutionScale: 1
   quest2MinDynamicResolutionScale: 0.7
@@ -1691,8 +1692,13 @@ MonoBehaviour:
   maxRenderScale: 1
   _headPoseRelativeOffsetRotation: {x: 0, y: 0, z: 0}
   _headPoseRelativeOffsetTranslation: {x: 0, y: 0, z: 0}
-  profilerTcpPort: 32419
-  expandMixedRealityCapturePropertySheet: 0
+  enableCoreMetricsRelease: 0
+  enableCoreMetricsDevelopment: 1
+  coreMetricVisibility:
+    visibleMemoryMetricStats: 0
+    visibleMemoryMetricGraphs: 0
+    visibleRenderMetricStats: 0
+    visibleRenderMetricGraphs: 0
   enableMixedReality: 0
   compositionMethod: 0
   extraHiddenLayers:
@@ -1730,8 +1736,9 @@ MonoBehaviour:
   requestBodyTrackingPermissionOnStartup: 0
   requestFaceTrackingPermissionOnStartup: 0
   requestEyeTrackingPermissionOnStartup: 0
-  requestScenePermissionOnStartup: 0
+  requestScenePermissionOnStartup: 1
   requestRecordAudioPermissionOnStartup: 0
+  requestPassthroughCameraAccessPermissionOnStartup: 0
   _localDimming: 1
   _trackingOriginType: 1
   usePositionTracking: 1
@@ -1745,6 +1752,8 @@ MonoBehaviour:
   SimultaneousHandsAndControllersEnabled: 0
   _readOnlyWideMotionModeHandPosesEnabled: 0
   wideMotionModeHandPosesEnabled: 0
+  _readOnlyFastMotionModeHandPosesEnabled: 0
+  fastMotionModeHandPosesEnabled: 0
   dynamicResolutionVersion: 1
 --- !u!114 &1591081959
 MonoBehaviour:
@@ -1795,6 +1804,271 @@ Transform:
   - {fileID: 989691406}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2055409001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2055409003}
+  - component: {fileID: 2055409002}
+  m_Layer: 0
+  m_Name: ReturnedFrameCalibrationManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2055409002
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409001}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7d3a3f0bf3e8423fa6f4cfeb52f7f890, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  questVisionStreamEvents: {fileID: 0}
+  webCamTextureManager: {fileID: 0}
+  environmentRaycast: {fileID: 0}
+  autoCreateOverlay: 1
+  showOverlayLabels: 0
+  showWorldMarkers: 0
+  invertYAxisForCameraRay: 1
+  fallbackDepthMeters: 2
+  worldMarkerScale: 0.03
+  liveUpdateWhenNotFrozen: 1
+  samplePoints:
+  - label: TL
+    normalizedViewportPoint: {x: 0.2, y: 0.8}
+    color: {r: 1, g: 0.35, b: 0.35, a: 1}
+  - label: TC
+    normalizedViewportPoint: {x: 0.5, y: 0.8}
+    color: {r: 1, g: 0.8, b: 0.2, a: 1}
+  - label: TR
+    normalizedViewportPoint: {x: 0.8, y: 0.8}
+    color: {r: 0.35, g: 1, b: 0.35, a: 1}
+  - label: C
+    normalizedViewportPoint: {x: 0.5, y: 0.5}
+    color: {r: 0.3, g: 0.9, b: 1, a: 1}
+  - label: BL
+    normalizedViewportPoint: {x: 0.2, y: 0.2}
+    color: {r: 0.8, g: 0.5, b: 1, a: 1}
+  - label: BR
+    normalizedViewportPoint: {x: 0.8, y: 0.2}
+    color: {r: 1, g: 0.45, b: 0.75, a: 1}
+--- !u!4 &2055409003
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2055409011
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2055409013}
+  - component: {fileID: 2055409012}
+  m_Layer: 0
+  m_Name: WorldAwareReturnedFrameRenderer
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2055409012
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409011}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6969a3ebd6642b4a52b1a09f1e91fc4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  questVisionStreamEvents: {fileID: 0}
+  webCamTextureManager: {fileID: 0}
+  environmentRaycast: {fileID: 0}
+  autoCreateSurface: 1
+  projectionStyle: 1
+  gridColumns: 40
+  gridRows: 28
+  fallbackDepthMeters: 2
+  flatCurvedCylinderRadiusMeters: 5
+  flatCurvedVerticalRadiusMeters: 5
+  flatCurvedHorizontalOverfill: 2.1
+  flatCurvedVerticalOverfill: 2.1
+  cameraCorrectPlaneDistanceMeters: 1.5
+  cameraPlaneHorizontalOverfill: 1
+  cameraPlaneVerticalOverfill: 1
+  cameraCurvedCylinderRadiusMeters: 5
+  cameraCurvedHorizontalOverfill: 1
+  cameraCurvedVerticalOverfill: 1
+  forceOpaqueCurvedReplacement: 1
+  fullViewShellRadiusMeters: 1.15
+  fullViewFovScale: 1.55
+  useEnvironmentRaycast: 1
+  invertYAxisForCameraRay: 1
+  rebuildEveryNFrames: 3
+  opacity: 1
+  shellDepthOffsetMeters: 0.15
+  fullViewDepthWarpBlend: 0.35
+  maxFullViewDepthMeters: 3.5
+  showStatusOverlay: 0
+  depthSampleColumns: 3
+  depthSampleRows: 3
+  minEnvironmentHits: 8
+  followHeadPose: 0
+  usePerVertexEnvironmentRaycast: 1
+  enableDepthWarpOnFullViewShell: 1
+  hideNativePassthroughInReplacementMode: 0
+  depthDebugMaxMeters: 4
+  depthDebugNearColor: {r: 1, g: 1, b: 1, a: 1}
+  depthDebugFarColor: {r: 0, g: 0, b: 0, a: 1}
+  depthDebugNoHitColor: {r: 1, g: 0, b: 1, a: 1}
+  showVertexDebug: 0
+  showWireframeDebug: 0
+  debugVertexSizeMeters: 0.08
+  debugVertexOffsetMeters: 0.03
+  dimSurfaceDuringVertexDebug: 1
+  debugSurfaceOpacity: 0.15
+  hideSurfaceDuringVertexDebug: 1
+  debugHitColor: {r: 0.1, g: 1, b: 0.1, a: 0.9}
+  debugFallbackColor: {r: 1, g: 0.2, b: 0.2, a: 0.9}
+  debugWireColor: {r: 0.2, g: 0.8, b: 1, a: 0.95}
+  debugWireWidthMeters: 0.006
+--- !u!4 &2055409013
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409011}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2055409021
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2055409025}
+  - component: {fileID: 2055409022}
+  - component: {fileID: 2055409023}
+  - component: {fileID: 2055409024}
+  m_Layer: 0
+  m_Name: StereoPassthroughRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &2055409022
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409021}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f5e9631f3cd04da0acc02bc5b51f5d4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  PermissionRequestsOnStartup:
+  - com.oculus.permission.USE_SCENE
+--- !u!114 &2055409023
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409021}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c43dc1c4f3c743fdb28742ea85de7a30, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  cameraPermissions: {fileID: 2055409022}
+  primaryCameraManager: {fileID: 0}
+  requestedResolution: {x: 1280, y: 960}
+  startOnEnable: 0
+--- !u!114 &2055409024
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409021}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 44f280eea1604caab762a25122d7f6ca, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  questVisionStreamEvents: {fileID: 0}
+  stereoCameraManager: {fileID: 2055409023}
+  perEyeShader: {fileID: 4800000, guid: d9475cc45c734e41b65aa72ae5013171, type: 3}
+  placementMode: 0
+  planeDistanceMeters: 1
+  curvedRadiusMeters: 1
+  curvedHorizontalOverfill: 1.4
+  curvedVerticalOverfill: 1.45
+  curvedGridColumns: 40
+  curvedGridRows: 28
+  headLockedHorizontalOffsetMeters: 0.18
+  headLockedVerticalOffsetMeters: 0
+  headLockedPlaneWidthMeters: 1.2
+  centerHeadLockedDebugPlanes: 1
+  opacity: 1
+  hideNativePassthrough: 0
+  showDebugOverlay: 0
+  flipVertical: 0
+  flipHorizontal: 0
+  leftEyeTint: {r: 1, g: 1, b: 1, a: 1}
+  rightEyeTint: {r: 1, g: 1, b: 1, a: 1}
+--- !u!4 &2055409025
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2055409021}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &398119876957031287
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1805,7 +2079,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: m_Name
-      value: PCAVideoStreamer
+      value: DecartPassthroughStreamer
+      objectReference: {fileID: 0}
+    - target: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: m_IsActive
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      propertyPath: displayMode
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2740042396379930347, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: onDetectionsJson.m_PersistentCalls.m_Calls.Array.size
@@ -1872,24 +2154,12 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnUsername
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnServerUrl
-      value: turn:openrelay.metered.ca:443?transport=tcp
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: turnCredential
-      value: openrelayproject
-      objectReference: {fileID: 0}
-    - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
-      propertyPath: enableTurnServer
-      value: 1
+      propertyPath: m_Enabled
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: signalingServerUrl
-      value: wss://70e1-50-147-174-194.ngrok-free.app
+      value: wss://f6f6-50-147-174-194.ngrok-free.app
       objectReference: {fileID: 0}
     - target: {fileID: 7792627254621781564, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
       propertyPath: passthroughCameraManager
@@ -1898,8 +2168,41 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 398119876957031289}
   m_SourcePrefab: {fileID: 100100000, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+--- !u!1 &398119876957031288 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 2170727121161939497, guid: a2b041a88f8ab48c1be3a9e2c7de62ee, type: 3}
+  m_PrefabInstance: {fileID: 398119876957031287}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &398119876957031289
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 398119876957031288}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f78e41b817542009a2b3419aa846d47, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::QuestVisionStream.UsbAdbPassthroughStreamer
+  passthroughCameraManager: {fileID: 1299479381}
+  localPreviewRawImage: {fileID: 0}
+  questVisionStreamEvents: {fileID: 0}
+  deviceWebSocketUrl: ws://127.0.0.1:8765
+  streamResolution: {x: 768, y: 768}
+  preservePassthroughAspect: 1
+  jpegQuality: 95
+  maximumFramesPerSecond: 15
+  passthroughStartupTimeoutSeconds: 15
+  streamingCamera: {fileID: 0}
+  captureRenderer: {fileID: 0}
+  capturePlaneDistance: 1
+  captureBackgroundColor: {r: 0, g: 0, b: 0, a: 1}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -1910,3 +2213,6 @@ SceneRoots:
   - {fileID: 287719757}
   - {fileID: 398119876957031287}
   - {fileID: 1051380586}
+  - {fileID: 2055409003}
+  - {fileID: 2055409013}
+  - {fileID: 2055409025}
