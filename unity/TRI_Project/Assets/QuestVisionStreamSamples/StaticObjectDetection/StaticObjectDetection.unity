@@ -2190,11 +2190,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7f78e41b817542009a2b3419aa846d47, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::QuestVisionStream.UsbAdbPassthroughStreamer
-  passthroughCameraManager: {fileID: 0}
+  passthroughCameraManager: {fileID: 1299479381}
   localPreviewRawImage: {fileID: 0}
   questVisionStreamEvents: {fileID: 0}
   deviceWebSocketUrl: ws://127.0.0.1:8765
-  streamResolution: {x: 1024, y: 1024}
+  streamResolution: {x: 768, y: 768}
   preservePassthroughAspect: 1
   jpegQuality: 95
   maximumFramesPerSecond: 15
