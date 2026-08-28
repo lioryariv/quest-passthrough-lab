@@ -49,6 +49,16 @@ cd laptop/QuestVisionStreamServer
 python usb_adb_server.py --processor identity --jpeg-quality 95
 ```
 
+A local preview window opens once frames start arriving. By default it mirrors
+the headset: it shows the returned frame the Quest is displaying, so a bad
+return is visible without putting the headset on. Use `--preview-mode source`
+for the raw camera frame or `--preview-mode both` to compare a processor
+against its input side by side. The window follows `ENABLE_DISPLAY` in
+`config.py` and can be overridden per run with `--display` / `--no-display`.
+Press `q` to close it; streaming continues. Drawing happens after the frame is
+sent, so it does not add return latency, but use `--no-display` when recording
+the throughput numbers in the table below.
+
 3. In a second terminal, create the device-to-Mac USB mapping:
 
 ```bash
