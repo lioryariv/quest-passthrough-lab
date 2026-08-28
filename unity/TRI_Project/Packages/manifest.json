@@ -1,7 +1,7 @@
 {
   "dependencies": {
-    "com.endel.nativewebsocket": "file:../../../../../Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.endel.nativewebsocket",
-    "com.firedragongamestudio.simplewebrtc": "file:../../../../../Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.firedragongamestudio.simplewebrtc",
+    "com.endel.nativewebsocket": "file:../../LocalPackages/com.endel.nativewebsocket",
+    "com.firedragongamestudio.simplewebrtc": "file:../../LocalPackages/com.firedragongamestudio.simplewebrtc",
     "com.meta.xr.mrutilitykit": "203.0.0",
     "com.meta.xr.sdk.core": "203.0.0",
     "com.unity.ai.navigation": "2.0.12",

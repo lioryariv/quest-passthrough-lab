@@ -1,13 +1,13 @@
 {
   "dependencies": {
     "com.endel.nativewebsocket": {
-      "version": "file:../../../../../Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.endel.nativewebsocket",
+      "version": "file:../../LocalPackages/com.endel.nativewebsocket",
       "depth": 0,
       "source": "local",
       "dependencies": {}
     },
     "com.firedragongamestudio.simplewebrtc": {
-      "version": "file:../../../../../Decart-XR/DecartAI-Quest-Unity/LocalPackages/com.firedragongamestudio.simplewebrtc",
+      "version": "file:../../LocalPackages/com.firedragongamestudio.simplewebrtc",
       "depth": 0,
       "source": "local",
       "dependencies": {
